@@ -56,6 +56,9 @@ public final class IrisWeaving {
             // armour and every other entity model share Iris's entity programs
             out.add("armor");
             out.add("entity");
+            // and so do items drawn in the world on an entity (a head, a hand, a frame), as the game draws them with
+            // its entity render types; a stitch for item_world leaves anything that isn't its own as it is
+            out.add("item_world");
         } else if (n.startsWith("hand_") && !n.startsWith("hand_text")) {
             out.add("item_world");
         } else if (n.startsWith("text") || n.startsWith("hand_text")) {
