@@ -53,6 +53,13 @@ final class CoreTargets {
      * the device has them (RENDERPEARL_INSTANCE_INDEX_INCLUDES_BASE_INSTANCE); elsewhere no corner (-1).
      */
     static final int DRAW_PARAMETERS_FROM = 97;
+    /**
+     * From 26.2 (format 88) a player can choose the Vulkan backend, which compiles the release's own GLSL (330)
+     * as Vulkan GLSL: gl_VertexIndex includes the base vertex, and glslang declares gl_BaseVertexARB only from
+     * GLSL 440. That backend requires the device's shaderDrawParameters, so the SPIR-V BaseVertex built-in is
+     * declared directly (GL_EXT_spirv_intrinsics), only where VULKAN is defined: OpenGL never sees it.
+     */
+    static final int VULKAN_BACKEND_FROM = 88;
     /** From 1.21.2 (format 42) a core shader has no program JSON; its uniforms are bound by name. */
     static final int NO_PROGRAM_JSON_FROM = 42;
     /** From 1.21.6 (format 63) the game time is in the Globals block every program can import. */
@@ -120,6 +127,22 @@ final class CoreTargets {
         preamble.append("""
             #if defined(VULKAN) && defined(STITCH_DRAW_PARAMETERS) && defined(RENDERPEARL_INSTANCE_INDEX_INCLUDES_BASE_INSTANCE)
             #define STITCH_VERTEX_ID (gl_VertexIndex - gl_BaseVertexARB)
+            """);
+        if (format >= VULKAN_BACKEND_FROM && format < DRAW_PARAMETERS_FROM) {
+            // BaseVertex is built-in 4424, its capability DrawParameters 4427 (core from Vulkan 1.1). A shader
+            // may hold only one variable with a built-in: SPIRV_BASE_VERTEX names it, where the shader's own
+            // code declared it first.
+            preamble.append("""
+                #elif defined(VULKAN)
+                #ifndef SPIRV_BASE_VERTEX
+                #extension GL_EXT_spirv_intrinsics : enable
+                spirv_decorate(capabilities = [4427], 11, 4424) in int stitch_base_vertex;
+                #define SPIRV_BASE_VERTEX stitch_base_vertex
+                #endif
+                #define STITCH_VERTEX_ID (gl_VertexIndex - SPIRV_BASE_VERTEX)
+                """);
+        }
+        preamble.append("""
             #elif defined(VULKAN)
             #define STITCH_VERTEX_ID (-4)
             #elif defined(GL_ARB_shader_draw_parameters) && (defined(STITCH_ARB_DRAW_PARAMETERS) || defined(STITCH_DRAW_PARAMETERS))
