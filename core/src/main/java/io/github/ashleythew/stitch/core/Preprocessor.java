@@ -35,8 +35,16 @@ public final class Preprocessor {
      * decided.
      */
     public static String resolve(String source, Set<String> extensions) {
+        return resolve(source, extensions, Map.of());
+    }
+
+    /**
+     * The source with its conditionals resolved, as {@link #resolve(String, Set)}, where the compiler also
+     * defines these macros itself (VULKAN, say), by name to body.
+     */
+    public static String resolve(String source, Set<String> extensions, Map<String, String> predefined) {
         String[] lines = joinContinuations(stripComments(source));
-        Map<String, String> macros = new HashMap<>();
+        Map<String, String> macros = new HashMap<>(predefined);
         Set<String> functionMacros = new HashSet<>();
         // each open conditional: whether its enclosing block is live, whether a branch has been taken,
         // whether the current branch is live
@@ -112,6 +120,242 @@ public final class Preprocessor {
         }
         // the source's own last line break, or none
         return source.endsWith("\n") ? out.toString() : out.substring(0, Math.max(0, out.length() - 1));
+    }
+
+    /**
+     * The source as the compiler reads it once preprocessed: conditionals resolved (as {@link #resolve}),
+     * every macro expanded where it is used, and the #define and #undef lines gone (blank, so most lines keep
+     * their number). #version, #extension, #pragma and any other directive stay as they are; macros the
+     * compiler defines itself (predefined, and __VERSION__ and the like) are left for it to expand.
+     *
+     * <p>For a reader whose finished programs pass through a GLSL parser that keeps only those directives
+     * and prints the program again without the rest, as Iris does from 1.12: a stitch's #define or #if
+     * would be lost there, and the program with it.
+     */
+    public static String flatten(String source, Set<String> extensions, Map<String, String> predefined) {
+        String resolved = resolve(source, extensions, predefined);
+        String[] lines = resolved.split("\n", -1);
+        Map<String, Macro> macros = new HashMap<>();
+        StringBuilder out = new StringBuilder(resolved.length());
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            boolean last = i == lines.length - 1;
+            Matcher d = DIRECTIVE.matcher(line);
+            if (!d.matches()) {
+                code.append(line);
+                if (!last) {
+                    code.append('\n');
+                }
+                continue;
+            }
+            out.append(expandCode(code.toString(), macros));
+            code.setLength(0);
+            String name = d.group(1);
+            String rest = d.group(2).strip();
+            if (name.equals("define")) {
+                Matcher m = MACRO.matcher(rest);
+                if (!m.matches()) {
+                    throw new IllegalArgumentException("can't read #define " + rest + " (line " + (i + 1) + ")");
+                }
+                List<String> params = null;
+                if (m.group(2) != null) {
+                    params = new ArrayList<>();
+                    for (String p : m.group(2).split(",")) {
+                        if (!p.isBlank()) {
+                            params.add(p.strip());
+                        }
+                    }
+                }
+                macros.put(m.group(1), new Macro(params, lex(m.group(3).strip())));
+            } else if (name.equals("undef")) {
+                macros.remove(rest);
+            } else if (!name.isEmpty()) {
+                // a bare # is a directive that does nothing
+                out.append(line);
+            }
+            if (!last) {
+                out.append('\n');
+            }
+        }
+        out.append(expandCode(code.toString(), macros));
+        return out.toString();
+    }
+
+    /** #define's name, its parameters where a '(' follows the name at once, and its body. */
+    private static final Pattern MACRO = Pattern.compile("^(\\w+)(?:\\(([^)]*)\\))?(.*)$");
+    private static final Pattern LEX = Pattern.compile(
+        "[A-Za-z_]\\w*|\\.?\\d(?:[eEpP][+-]|[\\w.])*|##|\\s+|.", Pattern.DOTALL);
+
+    /** A macro: its parameters (null where it takes none) and the tokens it stands for. */
+    private record Macro(List<String> params, List<String> body) {
+    }
+
+    private static List<String> lex(String text) {
+        List<String> out = new ArrayList<>();
+        Matcher m = LEX.matcher(text);
+        while (m.find()) {
+            out.add(m.group());
+        }
+        return out;
+    }
+
+    private static boolean isIdentifier(String t) {
+        char c = t.charAt(0);
+        return Character.isLetter(c) || c == '_';
+    }
+
+    private static String expandCode(String code, Map<String, Macro> macros) {
+        if (code.isEmpty() || macros.isEmpty()) {
+            return code;
+        }
+        StringBuilder out = new StringBuilder(code.length());
+        for (String t : expandTokens(lex(code), macros, new HashSet<>(), 0)) {
+            out.append(t);
+        }
+        return out.toString();
+    }
+
+    /**
+     * The tokens with every macro expanded, rescanned, a macro never inside its own expansion (C's rule).
+     * Each expansion is set off by spaces, so it can't run into the tokens beside it.
+     */
+    private static List<String> expandTokens(List<String> in, Map<String, Macro> macros, Set<String> hidden, int depth) {
+        if (depth > 64) {
+            throw new IllegalArgumentException("macros nest too deep");
+        }
+        List<String> out = new ArrayList<>(in.size());
+        for (int i = 0; i < in.size(); i++) {
+            String t = in.get(i);
+            Macro m = isIdentifier(t) && !hidden.contains(t) ? macros.get(t) : null;
+            if (m == null) {
+                out.add(t);
+                continue;
+            }
+            Set<String> inner = new HashSet<>(hidden);
+            inner.add(t);
+            List<String> body;
+            if (m.params() == null) {
+                body = paste(m.body());
+            } else {
+                int open = i + 1;
+                while (open < in.size() && in.get(open).isBlank()) {
+                    open++;
+                }
+                if (open >= in.size() || !in.get(open).equals("(")) {
+                    // a function-like macro's name without a call is just the name
+                    out.add(t);
+                    continue;
+                }
+                List<List<String>> args = new ArrayList<>();
+                List<String> arg = new ArrayList<>();
+                int level = 0;
+                int close = -1;
+                for (int j = open + 1; j < in.size(); j++) {
+                    String a = in.get(j);
+                    if (a.equals("(")) {
+                        level++;
+                    } else if (a.equals(")")) {
+                        if (level == 0) {
+                            close = j;
+                            break;
+                        }
+                        level--;
+                    } else if (a.equals(",") && level == 0) {
+                        args.add(arg);
+                        arg = new ArrayList<>();
+                        continue;
+                    }
+                    arg.add(a);
+                }
+                if (close < 0) {
+                    throw new IllegalArgumentException("the call to " + t + " is never closed");
+                }
+                args.add(arg);
+                if (m.params().isEmpty() && args.size() == 1 && args.get(0).stream().allMatch(String::isBlank)) {
+                    args.clear();
+                }
+                if (args.size() != m.params().size()) {
+                    throw new IllegalArgumentException(t + " takes " + m.params().size() + " arguments, given " + args.size());
+                }
+                body = paste(substitute(m, args, macros, hidden, depth));
+                i = close;
+            }
+            out.add(" ");
+            out.addAll(expandTokens(body, macros, inner, depth + 1));
+            out.add(" ");
+        }
+        return out;
+    }
+
+    /** A function-like macro's body, each parameter its argument: expanded, or as written beside ##. */
+    private static List<String> substitute(Macro m, List<List<String>> args, Map<String, Macro> macros, Set<String> hidden, int depth) {
+        List<String> body = m.body();
+        List<String> out = new ArrayList<>();
+        for (int k = 0; k < body.size(); k++) {
+            String t = body.get(k);
+            int p = isIdentifier(t) ? m.params().indexOf(t) : -1;
+            if (p < 0) {
+                out.add(t);
+                continue;
+            }
+            List<String> arg = trim(args.get(p));
+            if (neighbour(body, k, -1).equals("##") || neighbour(body, k, 1).equals("##")) {
+                out.addAll(arg);
+            } else {
+                out.addAll(expandTokens(arg, macros, hidden, depth + 1));
+            }
+        }
+        return out;
+    }
+
+    /** The nearest token that isn't blank, before (-1) or after (1) index k, or "". */
+    private static String neighbour(List<String> tokens, int k, int step) {
+        for (int j = k + step; j >= 0 && j < tokens.size(); j += step) {
+            if (!tokens.get(j).isBlank()) {
+                return tokens.get(j);
+            }
+        }
+        return "";
+    }
+
+    private static List<String> trim(List<String> tokens) {
+        int a = 0;
+        int b = tokens.size();
+        while (a < b && tokens.get(a).isBlank()) {
+            a++;
+        }
+        while (b > a && tokens.get(b - 1).isBlank()) {
+            b--;
+        }
+        return new ArrayList<>(tokens.subList(a, b));
+    }
+
+    /** The tokens with each ## joining its neighbours into one. */
+    private static List<String> paste(List<String> tokens) {
+        if (!tokens.contains("##")) {
+            return tokens;
+        }
+        List<String> out = new ArrayList<>();
+        for (int k = 0; k < tokens.size(); k++) {
+            String t = tokens.get(k);
+            if (!t.equals("##")) {
+                out.add(t);
+                continue;
+            }
+            while (!out.isEmpty() && out.get(out.size() - 1).isBlank()) {
+                out.remove(out.size() - 1);
+            }
+            int next = k + 1;
+            while (next < tokens.size() && tokens.get(next).isBlank()) {
+                next++;
+            }
+            String left = out.isEmpty() ? "" : out.remove(out.size() - 1);
+            String right = next < tokens.size() ? tokens.get(next) : "";
+            out.add(left + right);
+            k = next;
+        }
+        return out;
     }
 
     private static void push(List<boolean[]> stack, boolean outerLive, boolean taken) {

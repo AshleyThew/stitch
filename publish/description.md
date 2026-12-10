@@ -18,7 +18,7 @@ Put the jar in your `mods` folder, beside your shader mod:
 
 | Loader | Shader mod | Minecraft |
 |---|---|---|
-| Fabric | Iris | 1.18.2 to 26.3 |
+| Fabric | Iris | 1.18.2 to 26.4 |
 | Forge | OptiFine | 1.18.2 to 1.21.11, wherever OptiFine runs on Forge |
 
 - One jar covers every loader and version above.

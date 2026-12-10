@@ -312,6 +312,54 @@ class CoreTest {
     }
 
     @Test
+    void flattenLeavesNoDirectiveButVersionAndExtensions() {
+        String glsl = """
+            #version 330 core
+            #ifdef GL_ARB_shader_draw_parameters
+            #extension GL_ARB_shader_draw_parameters : enable
+            #define BASE gl_BaseVertexARB
+            #else
+            #define BASE 0
+            #endif
+            #define TIME (fract(t / 1200.0))
+            #define SQ(x) ((x) * (x))
+            #define NAME(a, b) a ## b
+            #define SELF SELF + 1
+            #ifdef VULKAN
+            const float LIFT = 1.0;
+            #else
+            const float LIFT = 2.0;
+            #endif
+            int id() { return gl_VertexID - BASE; }
+            float f() { return SQ(TIME) + NAME(LI, FT) + float(SELF) - -TIME; }
+            int SQ = 1;
+            """;
+        String gl = Preprocessor.flatten(glsl, Set.of("GL_ARB_shader_draw_parameters"), Map.of());
+        assertTrue(gl.startsWith("#version 330 core\n"));
+        assertTrue(gl.contains("#extension GL_ARB_shader_draw_parameters : enable"));
+        assertFalse(gl.contains("#define"));
+        assertFalse(gl.contains("#if"));
+        assertTrue(gl.replace(" ", "").contains("returngl_VertexID-gl_BaseVertexARB;"));
+        assertTrue(gl.contains("const float LIFT = 2.0;"));
+        assertFalse(gl.contains("LIFT = 1.0"));
+        String f = gl.replace(" ", "");
+        // expansions set off by spaces: - -TIME can't become --
+        assertTrue(f.contains("return(((fract(t/1200.0)))*((fract(t/1200.0))))+LIFT+float(SELF+1)--(fract(t/1200.0));"), f);
+        assertFalse(gl.contains("--"));
+        // a function-like macro's name without a call stays a name
+        assertTrue(gl.contains("int SQ = 1;"));
+        // every line keeps its number
+        assertEquals(glsl.split("\n", -1).length, gl.split("\n", -1).length);
+
+        // under Vulkan, glslang's own VULKAN decides; without the extension the base vertex is 0
+        String vulkan = Preprocessor.flatten(glsl, Set.of(), Map.of("VULKAN", "100"));
+        assertTrue(vulkan.contains("const float LIFT = 1.0;"));
+        assertFalse(vulkan.contains("#extension"));
+        assertTrue(vulkan.replace(" ", "").contains("returngl_VertexID-0;"));
+        assertThrows(IllegalArgumentException.class, () -> Preprocessor.flatten("#define F(a) a\nint x = F(1, 2);\n", Set.of(), Map.of()));
+    }
+
+    @Test
     void skipsWhatTheProgramCantGive() {
         Stitch s = stitch("{\"format\": 1, \"targets\": [\"armor\"], \"vertex\": \"test:v\", \"requires\": [\"vertex_corner\"]}",
             Map.of("test:v", "void stitch_vertex(inout StitchVertex v) {}"));

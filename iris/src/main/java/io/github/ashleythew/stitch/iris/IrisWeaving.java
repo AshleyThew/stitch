@@ -1,5 +1,6 @@
 package io.github.ashleythew.stitch.iris;
 
+import io.github.ashleythew.stitch.core.Preprocessor;
 import io.github.ashleythew.stitch.core.Stitch;
 import io.github.ashleythew.stitch.core.Weaver;
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 
 /**
@@ -109,9 +111,24 @@ public final class IrisWeaving {
             if (woven.applied().isEmpty()) {
                 return null;
             }
+            String wovenVertex = woven.vertex();
+            String wovenFragment = woven.fragment();
+            if (IrisCompiler.reparses()) {
+                // Iris from 1.12 parses the program again and keeps no #define or #if: so it goes preprocessed,
+                // for the compiler that gets it. Older Iris hands the program to the driver as it is.
+                boolean vulkan = IrisCompiler.vulkan();
+                Set<String> extensions = IrisCompiler.extensions(vulkan);
+                Map<String, String> predefined = IrisCompiler.predefined(vulkan);
+                wovenVertex = Preprocessor.flatten(wovenVertex, extensions, predefined);
+                wovenFragment = Preprocessor.flatten(wovenFragment, extensions, predefined);
+                if (DUMP) {
+                    dump("compiler", "extensions", Map.of(vulkan ? "vulkan" : "opengl",
+                        String.join("\n", new TreeSet<>(extensions)) + "\n"));
+                }
+            }
             Map<K, String> out = new LinkedHashMap<>(program);
-            out.put(vertexKey, woven.vertex());
-            out.put(fragmentKey, woven.fragment());
+            out.put(vertexKey, wovenVertex);
+            out.put(fragmentKey, wovenFragment);
             if (DUMP) {
                 dump(name, "stitched", out);
             }

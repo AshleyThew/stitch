@@ -8,7 +8,7 @@
 
 Write a shader effect once. It runs in vanilla, and it keeps running when the player turns on Iris or OptiFine.
 
-![Minecraft 1.18.2 to 26.3](https://img.shields.io/badge/Minecraft-1.18.2%20%E2%86%92%2026.3-62b47a)
+![Minecraft 1.18.2 to 26.4](https://img.shields.io/badge/Minecraft-1.18.2%20%E2%86%92%2026.4-62b47a)
 ![Fabric + Iris](https://img.shields.io/badge/Fabric-Iris-7c3aed)
 ![Forge + OptiFine](https://img.shields.io/badge/Forge-OptiFine-c0392b)
 ![GitHub Action](https://img.shields.io/badge/GitHub-Action-2088ff)
@@ -163,7 +163,7 @@ folder, beside Iris or OptiFine:
 
 | Loader | Shader mod | Minecraft |
 |---|---|---|
-| Fabric | Iris | 1.18.2 to 26.3 |
+| Fabric | Iris | 1.18.2 to 26.4 |
 | Forge | OptiFine | 1.18.2 to 1.21.11, wherever OptiFine runs on Forge |
 
 The mod needs nothing from the server, and does nothing without a shader pack.
@@ -173,7 +173,7 @@ The mod needs nothing from the server, and does nothing without a shader pack.
 | | |
 |---|---|
 | ✍️ **One definition** | A stitch is written once, against an interface that doesn't change with Minecraft's shaders or a shader pack's |
-| 🧱 **Every release** | Compiled into vanilla core shader overlays for every release from 1.18.2 to 26.3, version differences handled for you |
+| 🧱 **Every release** | Compiled into vanilla core shader overlays for every release from 1.18.2 to 26.4, version differences handled for you |
 | 🌄 **Under shader packs** | Woven into Iris's and OptiFine's programs as they load, shadow pass included, so shapes cast matching shadows |
 | 🔺 **Shapes, not only colours** | Move or hide vertices: flared skirts, floating plates, wings made from a chestplate's own faces |
 | 🗺️ **On the screen** | `screen_position` puts a vertex on the screen in front of the world, `view_rotation` gives the camera's turn and `final_color` draws a fragment unlit: a map in an item frame can be a minimap in the corner, under shader packs too |
