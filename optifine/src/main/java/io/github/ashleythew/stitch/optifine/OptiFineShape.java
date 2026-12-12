@@ -1,5 +1,6 @@
 package io.github.ashleythew.stitch.optifine;
 
+import io.github.ashleythew.stitch.core.Glsl;
 import io.github.ashleythew.stitch.core.ProgramShape;
 
 import java.util.List;
@@ -70,6 +71,9 @@ public final class OptiFineShape {
 
     static ProgramShape of(String program, String source, boolean vertex) {
         ProgramShape shape = new ProgramShape();
+        // what the program declares, read from its tokens: a shader pack may declare several names at once
+        // ("uniform mat4 gbufferModelView, gbufferModelViewInverse;"), over lines, with sizes or qualifiers
+        List<Glsl.Token> tokens = Glsl.tokens(source);
         String[][] inputs = {{"position", "vaPosition"}, {"uv", "vaUV0"}, {"color", "vaColor"},
             {"normal", "vaNormal"}, {"light", "vaUV2"}, {"overlay", "vaUV1"}};
         for (String[] in : inputs) {
@@ -79,7 +83,7 @@ public final class OptiFineShape {
             }
         }
         String sampler = ALBEDO.stream()
-            .filter(s -> Pattern.compile("uniform\\s+sampler2D\\s+" + s + "\\s*;").matcher(source).find())
+            .filter(s -> Glsl.declaresUniform(tokens, s))
             .findFirst().orElse("gtexture");
         boolean shadow = program.equals("shadow") || program.startsWith("shadow_");
         shape.albedo(sampler, Set.of("texture", "texture2D"))
@@ -94,7 +98,7 @@ public final class OptiFineShape {
             // the size shader packs draw the world at
             .uniform("screen_size", "vec2(viewWidth, viewHeight)", "viewWidth", "uniform float viewWidth;\nuniform float viewHeight;");
         String view = shadow ? "shadowModelView" : "gbufferModelView";
-        if (vertex && !Pattern.compile("uniform\\s+mat4\\s+" + view + "\\s*;").matcher(source).find()) {
+        if (vertex && !Glsl.declaresUniform(tokens, view)) {
             shape.preamble("uniform mat4 " + view + ";\n");
         }
         if (!shadow) {
@@ -115,7 +119,7 @@ public final class OptiFineShape {
         }
         if (vertex) {
             // OptiFine gives entity vertices the quad's tangent as at_tangent, where a program declares it
-            boolean declared = Pattern.compile("\\b(in|attribute)\\s+vec4\\s+at_tangent\\s*;").matcher(source).find();
+            boolean declared = Glsl.declaresInput(tokens, "at_tangent");
             String keyword = Pattern.compile("\\battribute\\s").matcher(source).find() ? "attribute" : "in";
             shape.tangent("at_tangent", declared ? null : keyword + " vec4 at_tangent;");
             // a quad's corners shared by subgroup shuffles, where the program's GLSL can enable them

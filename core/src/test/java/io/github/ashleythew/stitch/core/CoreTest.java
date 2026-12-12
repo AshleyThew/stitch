@@ -204,6 +204,12 @@ class CoreTest {
         assertTrue(w.fragment().contains("stitch_texel_all(texture(Sampler0, texCoord0), vec2(texCoord0))"));
         // the sampler is declared in the vertex shader, where the helpers read it
         assertTrue(w.vertex().contains("uniform sampler2D Sampler0;"));
+        // a program that samples in a function above its last declarations (BSL's end portal) sees the
+        // texel function declared before that function
+        String early = FRAGMENT.replace("in vec2 texCoord0;", "vec4 portal(vec2 c) { return texture(Sampler0, c); }\nin vec2 texCoord0;");
+        String f = Weaver.weave(VERTEX, early, shape, List.of(s)).fragment();
+        int declared = f.indexOf("vec4 stitch_texel_all(vec4 texel, vec2 uv);");
+        assertTrue(declared >= 0 && declared < f.indexOf("vec4 portal(vec2 c)"));
     }
 
     @Test
@@ -398,6 +404,62 @@ class CoreTest {
         assertEquals(List.of("test:s"), plain.applied());
         assertFalse(plain.fragment().contains("gl_FragDepth"));
         assertFalse(plain.fragment().contains("#define STITCH_HAS_FRAGMENT_DEPTH"));
+    }
+
+    @Test
+    void declarationsInEveryForm() {
+        String glsl = """
+            #version 330 core
+            uniform mat4 gbufferModelView, gbufferModelViewInverse;
+            uniform   float
+                viewWidth ,
+                viewHeight;
+            layout(std140) uniform Globals { float GameTime; };
+            layout(std140) uniform iris_DynamicTransforms {
+            mat4 ModelViewMat;
+            } iris_transforms;
+            uniform highp vec3 lights[4], ambient = vec3(0.1);
+            #ifdef SHADOWS
+            uniform sampler2D shadowtex0;
+            #endif
+            layout(location = 3) in vec4 mc_Entity, at_tangent;
+            attribute vec2 mc_midTexCoord[1];
+            out vec4 notAnInput;
+            void main() { mat4 shadowModelView; }
+            """;
+        List<Glsl.Token> t = Glsl.tokens(glsl);
+        for (String name : List.of("gbufferModelView", "gbufferModelViewInverse", "viewWidth", "viewHeight", "GameTime",
+            "ModelViewMat", "iris_transforms", "lights", "ambient", "shadowtex0")) {
+            assertTrue(Glsl.declaresUniform(t, name), name);
+        }
+        assertFalse(Glsl.declaresUniform(t, "gbufferModelViewInverse2"));
+        assertFalse(Glsl.declaresUniform(t, "shadowModelView"));
+        for (String name : List.of("mc_Entity", "at_tangent", "mc_midTexCoord")) {
+            assertTrue(Glsl.declaresInput(t, name), name);
+        }
+        assertFalse(Glsl.declaresInput(t, "notAnInput"));
+        assertFalse(Glsl.declaresInput(t, "gbufferModelView"));
+    }
+
+    @Test
+    void uniformDeclaredOnlyWhereMissing() {
+        Stitch s = stitch("{\"format\": 1, \"targets\": [\"armor\"], \"vertex\": \"test:v\", \"uniforms\": [\"screen_size\"]}",
+            Map.of("test:v", "void stitch_vertex(inout StitchVertex v) { v.uv /= stitch_screen_size; }"));
+        ProgramShape shape = new ProgramShape().input("position", "Position")
+            .uniform("screen_size", "vec2(viewWidth, viewHeight)", "viewWidth", "uniform float viewWidth;\nuniform float viewHeight;");
+        // both in one list, either first: neither declared again
+        for (String declared : List.of("uniform float viewWidth, viewHeight;", "uniform float viewHeight,\n    viewWidth;")) {
+            String vertex = VERTEX.replace("uniform mat4 ProjMat;", "uniform mat4 ProjMat;\n" + declared);
+            Weaver.Woven w = Weaver.weave(vertex, FRAGMENT, shape, List.of(s));
+            assertEquals(List.of("test:s"), w.applied());
+            assertFalse(w.vertex().contains("uniform float viewWidth;"), declared);
+            assertFalse(w.vertex().contains("uniform float viewHeight;"), declared);
+        }
+        // one declared and not the other: only the other is added
+        String vertex = VERTEX.replace("uniform mat4 ProjMat;", "uniform mat4 ProjMat;\nuniform float viewHeight;");
+        Weaver.Woven w = Weaver.weave(vertex, FRAGMENT, shape, List.of(s));
+        assertEquals(1, w.vertex().split("uniform float viewHeight;", -1).length - 1);
+        assertTrue(w.vertex().contains("uniform float viewWidth;"));
     }
 
     @Test

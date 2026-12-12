@@ -170,8 +170,12 @@ public final class Glsl {
                     continue;
                 }
                 if (t.is("(")) {
+                    // a layout's brackets aren't a function's: "layout(std140) uniform Block { ... } name;"
+                    int before = previous(tokens, j);
+                    if (before < 0 || !tokens.get(before).is("layout")) {
+                        parameters = true;
+                    }
                     parens++;
-                    parameters = true;
                 } else if (t.is(")")) {
                     parens--;
                 } else if (t.is("{") && parens == 0) {
@@ -262,7 +266,8 @@ public final class Glsl {
             for (int j = s.start(); j <= s.end(); j++) {
                 Token t = tokens.get(j);
                 if (t.is("(") || t.is("[")) {
-                    if (depth == 0 && !named && lastIdent >= 0) {
+                    // an array's size, or a constructor's arguments; layout's own list names nothing
+                    if (depth == 0 && !named && lastIdent >= 0 && !QUALIFIERS.contains(tokens.get(lastIdent).text())) {
                         names.add(tokens.get(lastIdent).text());
                         named = true;
                     }
@@ -411,7 +416,24 @@ public final class Glsl {
         return out;
     }
 
-    /** Whether the source declares a uniform of this name. */
+    /**
+     * Whether the source declares a shader input (in or attribute) of this name: any declarator of a list
+     * ("in vec4 a, b;"), with any qualifiers, array size or layout before or after it.
+     */
+    public static boolean declaresInput(List<Token> tokens, String name) {
+        for (Statement s : statements(tokens)) {
+            if (isInput(tokens, s) && declared(tokens.subList(s.start(), s.end() + 1)).contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the source declares a uniform of this name: any declarator of a list ("uniform mat4 a, b;"),
+     * an interface block's member, with any qualifiers, array size or layout. Preprocessor lines are passed
+     * over, so a declaration under an #if counts.
+     */
     public static boolean declaresUniform(List<Token> tokens, String name) {
         for (Statement s : statements(tokens)) {
             boolean uniform = false;

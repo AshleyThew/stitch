@@ -1,5 +1,6 @@
 package io.github.ashleythew.stitch.iris;
 
+import io.github.ashleythew.stitch.core.Glsl;
 import io.github.ashleythew.stitch.core.ProgramShape;
 
 import java.util.List;
@@ -56,6 +57,10 @@ public final class IrisShape {
 
     static ProgramShape of(String name, String vertex, String fragment) {
         ProgramShape shape = new ProgramShape();
+        // what the program declares, read from its tokens: a shader pack may declare several names at once
+        // ("uniform mat4 gbufferModelView, gbufferModelViewInverse;"), over lines, with sizes or qualifiers
+        List<Glsl.Token> vt = Glsl.tokens(vertex);
+        List<Glsl.Token> ft = Glsl.tokens(fragment);
         String[][] inputs = {{"position", "iris_Position"}, {"uv", "iris_UV0"}, {"color", "iris_Color"},
             {"normal", "iris_Normal"}, {"light", "iris_UV2"}, {"overlay", "iris_UV1"}};
         for (String[] in : inputs) {
@@ -64,7 +69,7 @@ public final class IrisShape {
             }
         }
         String sampler = ALBEDO.stream()
-            .filter(s -> Pattern.compile("uniform\\s+sampler2D\\s+" + s + "\\s*;").matcher(fragment).find())
+            .filter(s -> Glsl.declaresUniform(ft, s))
             .findFirst().orElse("tex");
         boolean shadow = name.startsWith("shadow_");
         shape.albedo(sampler, Set.of("texture", "texture2D"))
@@ -85,7 +90,7 @@ public final class IrisShape {
             // the size shader packs draw the world at
             .uniform("screen_size", "vec2(viewWidth, viewHeight)", "viewWidth", "uniform float viewWidth;\nuniform float viewHeight;");
         String view = shadow ? "shadowModelView" : "gbufferModelView";
-        if (!Pattern.compile("uniform\\s+mat4\\s+" + view + "\\s*;").matcher(vertex).find()) {
+        if (!Glsl.declaresUniform(vt, view)) {
             shape.preamble("uniform mat4 " + view + ";\n");
         }
         if (!shadow) {
@@ -113,7 +118,7 @@ public final class IrisShape {
                 "#extension GL_KHR_shader_subgroup_basic : enable\n#extension GL_KHR_shader_subgroup_shuffle : enable");
         }
         // Iris's entity vertices carry the quad's tangent, bound to at_tangent where a program declares it
-        boolean declared = Pattern.compile("\\b(in|attribute)\\s+vec4\\s+at_tangent\\s*;").matcher(vertex).find();
+        boolean declared = Glsl.declaresInput(vt, "at_tangent");
         shape.tangent("at_tangent", declared ? null : "in vec4 at_tangent;");
         if (shadow) {
             shape.shadow();
@@ -123,6 +128,21 @@ public final class IrisShape {
             shape.fragmentPosition().fragmentDepth(
                 "vec4 c = iris_ProjMat * iris_ModelViewMat * vec4(p, 1.0);\n    return c.z / c.w * 0.5 + 0.5;",
                 "uniform mat4 iris_ProjMat;\nuniform mat4 iris_ModelViewMat;");
+        } else if (Glsl.declaresUniform(vt, "iris_ProjMat") && Glsl.declaresUniform(vt, "iris_transforms")
+            && Glsl.declaresUniform(ft, "iris_ProjMat") && Glsl.declaresUniform(ft, "iris_transforms")) {
+            // newer Iris keeps Minecraft's matrices in uniform blocks, declared in both stages: the projection
+            // (layout(std140) uniform iris_Projection { mat4 iris_ProjMat; }) and the model view with the draw's
+            // offset in iris_transforms. Until 26.2 the projection gives OpenGL's depth; from 26.2 it gives
+            // depth the other way round, which Iris turns into OpenGL's for the shader pack (iris_undoRevZ) and
+            // back as the last line of main, so the buffer's depth is the projection's own
+            boolean undone = vertex.contains("iris_undoRevZ(iris_ProjMat)");
+            boolean reversed = REVERSES.matcher(vertex).find();
+            if (undone == reversed) {
+                shape.fragmentPosition().fragmentDepth(
+                    "vec4 c = iris_ProjMat * (iris_transforms.ModelViewMat * vec4(p + iris_transforms.ModelOffset, 1.0));\n    return "
+                        + (reversed ? "c.z / c.w;" : "c.z / c.w * 0.5 + 0.5;"),
+                    null);
+            }
         }
         return shape;
     }

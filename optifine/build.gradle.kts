@@ -25,7 +25,13 @@ dependencies {
     // only Mixin's annotations, which every loader's Mixin shares
     compileOnly("net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7")
     compileOnly("org.slf4j:slf4j-api:2.0.17")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
     // the driver's extension list, from the game's own LWJGL
     compileOnly("org.lwjgl:lwjgl:3.3.3")
     compileOnly("org.lwjgl:lwjgl-opengl:3.3.3")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

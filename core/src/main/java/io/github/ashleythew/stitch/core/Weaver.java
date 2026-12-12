@@ -337,12 +337,23 @@ public final class Weaver {
         StringBuilder out = new StringBuilder();
         for (String name : names) {
             ProgramShape.Uniform u = shape.uniforms.get(name);
-            if (u == null || Glsl.declaresUniform(tokens, u.reads())) {
+            if (u == null) {
                 continue;
             }
             String declaration = u.declaration().strip();
-            if (declaration.startsWith("#") || source == null || !source.contains(declaration)) {
-                out.append(declaration).append('\n');
+            if (declaration.startsWith("#")) {
+                if (!Glsl.declaresUniform(tokens, u.reads())) {
+                    out.append(declaration).append('\n');
+                }
+                continue;
+            }
+            // each line on its own: the program may declare some of what it reads and not the rest
+            for (String line : declaration.split("\n")) {
+                String[] words = line.replace(";", "").trim().split("\\s+");
+                if (!line.isBlank() && !Glsl.declaresUniform(tokens, words[words.length - 1])
+                    && (source == null || !source.contains(line.strip()))) {
+                    out.append(line.strip()).append('\n');
+                }
             }
         }
         return out.toString();
@@ -417,7 +428,9 @@ public final class Weaver {
     private static String weaveFragment(List<Token> tokens, ProgramShape shape, String top, String beforeMain, boolean depth,
                                         String finalCall, boolean finalAtEnd) {
         List<Glsl.Call> calls = Glsl.calls(tokens, shape.textureFunctions, shape.sampler);
-        if (shape.mainIsWrapper) {
+        // declared at the top: the function goes in before main, and a program may sample in a function above
+        // that (BSL's end portal)
+        if (shape.mainIsWrapper || !calls.isEmpty()) {
             top += "vec4 stitch_texel_all(vec4 texel, vec2 uv);\n";
         }
         // from the last, so earlier indexes stay right
