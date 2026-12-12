@@ -68,12 +68,19 @@ final class CoreTargets {
     static final String VIEW_ROTATION = "IViewRotMat";
 
     /**
-     * From 26.2 (format 88) depth runs the other way: far at -1 (0 in Vulkan's range) and near at 1. And the
-     * text pipelines bind the Globals block (the clock and the screen's size) from then; 1.21.2 to 26.1 give
-     * text shaders neither, and a Vulkan pipeline rejects a shader using a block it doesn't bind.
+     * From 26.2 (format 88) depth runs the other way: far at -1 (0 in Vulkan's range) and near at 1. The text
+     * pipelines name the Globals block (the clock and the screen's size) from then, which a Vulkan pipeline
+     * needs. From 1.21.6 (GLOBALS_FROM) OpenGL binds Globals to any program that declares it, text too (Minecraft
+     * binds its built-in blocks, Projection, Lighting, Fog and Globals, by name); 1.21.2 to 1.21.5 give text
+     * shaders neither the clock nor the screen's size.
      */
     static final int REVERSED_DEPTH_FROM = 88;
-    static final int TEXT_GLOBALS_FROM = 88;
+    /**
+     * A point on the screen in front of everything, each layer a little nearer: the depths Iris and OptiFine
+     * use too, so a stitch's layers 0 to 49 keep their order, and stay inside the clip volume, in every reader.
+     */
+    static final String SCREEN = "return vec4(p, -0.999 - 0.00002 * layer, 1.0);";
+    static final String SCREEN_REVERSED = "return vec4(p, 0.9995 + 0.00001 * layer, 1.0);";
     /** Where the text shaders have no screen size, the screen taken as 1080 high, as wide as the projection's shape. */
     static final String EYE = """
         mat4 m = ProjMat * ModelViewMat;
@@ -199,8 +206,7 @@ final class CoreTargets {
             "(ProjMat[2][3] == 0.0 ? sign(determinant(mat3(ModelViewMat))) * sign(ProjMat[0][0]) * sign(ProjMat[1][1]) : 1.0)");
         shape.preamble(preamble.toString());
         // a point on the screen just in front of everything, each layer a little nearer
-        shape.screenPosition(format >= REVERSED_DEPTH_FROM ? "return vec4(p, 0.9999 + 0.00002 * layer, 1.0);"
-            : "return vec4(p, -0.9999 - 0.00002 * layer, 1.0);");
+        shape.screenPosition(format >= REVERSED_DEPTH_FROM ? SCREEN_REVERSED : SCREEN);
         // the camera's turn: IViewRotMat undoes it before 1.20.5, where it is in the vertices
         shape.viewRotation(format < MODEL_SPACE_FROM ? "transpose(" + VIEW_ROTATION + ")" : "mat3(ModelViewMat)");
         // the colour as it is, past the shader's lighting and fog; 26.3 draws some text in two passes, and its
@@ -216,7 +222,7 @@ final class CoreTargets {
                 // listed in the program JSON (see programJson)
                 shape.uniform("game_time", "GameTime", "GameTime", "uniform float GameTime;");
                 shape.uniform("screen_size", "ScreenSize", "ScreenSize", "uniform vec2 ScreenSize;");
-            } else if (format >= TEXT_GLOBALS_FROM) {
+            } else if (format >= GLOBALS_FROM) {
                 shape.uniform("game_time", "GameTime", "GameTime", include + " <minecraft:globals.glsl>");
                 shape.uniform("screen_size", "ScreenSize", "ScreenSize", include + " <minecraft:globals.glsl>");
             } else {
