@@ -1,5 +1,6 @@
 package io.github.ashleythew.stitch.fabric;
 
+import io.github.ashleythew.stitch.announce.Announcement;
 import io.github.ashleythew.stitch.core.Stitch;
 import io.github.ashleythew.stitch.iris.IrisShape;
 import io.github.ashleythew.stitch.iris.IrisWeaving;

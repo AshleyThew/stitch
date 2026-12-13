@@ -1,6 +1,6 @@
 package io.github.ashleythew.stitch.fabric.mixin;
 
-import io.github.ashleythew.stitch.fabric.Announcement;
+import io.github.ashleythew.stitch.announce.Announcement;
 import io.netty.channel.ChannelHandlerContext;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;

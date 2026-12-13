@@ -1,5 +1,7 @@
 package io.github.ashleythew.stitch.forge;
 
+import io.github.ashleythew.stitch.announce.Announcement;
+import io.github.ashleythew.stitch.core.Stitch;
 import io.github.ashleythew.stitch.minecraft.Readers;
 import io.github.ashleythew.stitch.optifine.OptiFineShape;
 import io.github.ashleythew.stitch.optifine.OptiFineWeaving;
@@ -11,7 +13,8 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Stitch on Forge: weaves resource packs' stitches into OptiFine's shader pack programs. Only Forge's
+ * Stitch on Forge: weaves resource packs' stitches into OptiFine's shader pack programs, and registers the
+ * plugin channels a server can tell it by. Only Forge's
  * mod annotation is used, the one part of Forge's API unchanged from 1.18 to today.
  */
 @Mod("stitch")
@@ -22,6 +25,8 @@ public final class StitchMod {
         // Forge moved to Minecraft's own names at 1.20.6, past 1.20.5, when entity vertices left view space
         OptiFineShape.viewSpace(!official);
         OptiFineWeaving.stitches(Readers.of(official ? "official" : listsToMap() ? "srg119" : "srg118"));
+        // the plugin channels a server can tell the mod by (see stitch-forge.mixins.json)
+        Announcement.channels(Build.VERSION, Stitch.FORMAT);
         OptiFineWeaving.LOG.info("Stitch {}: {}", Build.VERSION,
             present("net.optifine.Config") ? "weaving stitches into OptiFine's shader pack programs" : "OptiFine isn't installed, so there is nothing to weave into");
     }

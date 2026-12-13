@@ -1,4 +1,4 @@
-package io.github.ashleythew.stitch.fabric;
+package io.github.ashleythew.stitch.announce;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
@@ -24,6 +24,10 @@ import java.util.Locale;
  * written straight after it with the same id, the channel id and the names separated by NUL bytes, a
  * layout unchanged since 1.13. A server that doesn't know minecraft:register drops it, as vanilla drops any
  * payload it has no use for.
+ * <p>
+ * Fabric and Forge both call it, from a mixin on Connection.channelActive: it names nothing of either
+ * loader's or of Minecraft's. Forge's own handlers (its vanilla connection filters, added before
+ * packet_handler) work on packets before the encoder, so they sit on the other side of it from the writer.
  */
 public final class Announcement {
 

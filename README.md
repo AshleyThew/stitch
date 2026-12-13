@@ -171,12 +171,12 @@ The mod needs nothing from the server, and does nothing without a shader pack.
 <details>
 <summary><b>For server authors: telling whether a player has the mod</b></summary>
 
-From 0.6.6, on Fabric, the mod registers these plugin channels as it joins a server (a `minecraft:register`
-payload sent with the client's brand), and never sends anything on them:
+The mod registers these plugin channels as it joins a server (a `minecraft:register` payload sent with
+the client's brand), on Fabric from 0.6.6 and on Forge from 0.6.7, and never sends anything on them:
 
 | Channel | Means |
 |---|---|
-| `stitch:installed` | Stitch 0.6.6 or newer is installed |
+| `stitch:installed` | Stitch is installed (0.6.6 or newer on Fabric, 0.6.7 or newer on Forge) |
 | `stitch:format/<n>` | the stitch format it reads (`1`) |
 | `stitch:version/<version>` | its version, lowercased (`0.6.6`) |
 
@@ -194,8 +194,10 @@ public void onJoin(PlayerJoinEvent event) {
 ```
 
 From 1.20.2 the channels are registered during configuration, before `PlayerJoinEvent`, and Paper fires no
-`PlayerRegisterChannelEvent` for them: read `getListeningPluginChannels()` instead. On Forge the mod
-registers nothing.
+`PlayerRegisterChannelEvent` for them: read `getListeningPluginChannels()` instead. On Forge 1.18.2 the
+client also lists Forge's own channels beside these (`fml:handshake`, `forge:split` and others); on Forge 1.20.2
+and 1.21.11 it lists only these. Checked in game on Forge 1.18.2 (with OptiFine), 1.20.2 and 1.21.11; the Forge
+releases between rest on the same code.
 
 </details>
 

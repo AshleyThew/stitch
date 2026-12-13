@@ -12,4 +12,4 @@ pluginManagement {
 
 rootProject.name = "stitch"
 
-include("core", "compiler", "optifine", "iris", "lilo", "fabric:legacy", "fabric:modern", "forge:legacy", "mod")
+include("core", "compiler", "announce", "optifine", "iris", "lilo", "fabric:legacy", "fabric:modern", "forge:legacy", "mod")

@@ -68,7 +68,8 @@ tasks.register<Jar>("jar") {
         }
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    manifest.attributes("MixinConfigs" to "stitch-optifine.mixins.json")
+    // Forge reads its mixin configs from here (Fabric from fabric.mod.json)
+    manifest.attributes("MixinConfigs" to "stitch-optifine.mixins.json,stitch-forge.mixins.json")
 
     doLast {
         val jar = archiveFile.get().asFile
@@ -81,6 +82,11 @@ tasks.register<Jar>("jar") {
         val mixin = tree.matching { include(connectionMixin) }.singleFile.readBytes().toString(Charsets.ISO_8859_1).replace('.', '/')
         listOf("net/minecraft/class_2535", "net/minecraft/network/Connection").forEach {
             check(mixin.contains(it)) { "stitch.jar's ConnectionMixin doesn't target $it" }
+        }
+        // the announcement both loaders share, and Forge's mixin and config for it
+        listOf("io/github/ashleythew/stitch/announce/Announcement.class", "io/github/ashleythew/stitch/forge/mixin/ConnectionMixin.class",
+            "stitch-forge.mixins.json").forEach {
+            check(!tree.matching { include(it) }.isEmpty) { "stitch.jar has no $it" }
         }
         tree.matching { include("**/*.class") }.visit {
             if (!isDirectory) {

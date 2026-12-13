@@ -1,6 +1,6 @@
 // What the Forge builds share: the sources in forge/src, the constants generated for a jar, mods.toml
-// and pack.mcmeta filled in for its Minecraft versions, and core and the OptiFine weaving bundled
-// inside it (neither touches Minecraft, so neither is remapped). The applying build sets, in extra:
+// and pack.mcmeta filled in for its Minecraft versions, and core, the OptiFine weaving and the plugin
+// channel announcement (announce/) bundled inside it (none of them touches Minecraft, so none is remapped). The applying build sets, in extra:
 // stitch.range (Forge's version range), stitch.packFormats (an IntRange), stitch.resources (the source
 // folder that reads resource packs), stitch.variant (the reader's package, see
 // minecraft/variant.gradle.kts) and stitch.jar (the jar's name, without .jar).
@@ -17,6 +17,8 @@ val bundled: Configuration by configurations.creating {
 dependencies {
     "implementation"(project(":optifine"))
     bundled(project(":optifine"))
+    "implementation"(project(":announce"))
+    bundled(project(":announce"))
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -66,5 +68,5 @@ tasks.named<Jar>("jar") {
     from({ bundled.filter { it.name.endsWith(".jar") }.map { zipTree(it) } })
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     dependsOn(bundled)
-    manifest.attributes("MixinConfigs" to "stitch-optifine.mixins.json")
+    manifest.attributes("MixinConfigs" to "stitch-optifine.mixins.json,stitch-forge.mixins.json")
 }
