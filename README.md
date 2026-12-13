@@ -168,6 +168,37 @@ folder, beside Iris or OptiFine:
 
 The mod needs nothing from the server, and does nothing without a shader pack.
 
+<details>
+<summary><b>For server authors: telling whether a player has the mod</b></summary>
+
+From 0.6.6, on Fabric, the mod registers these plugin channels as it joins a server (a `minecraft:register`
+payload sent with the client's brand), and never sends anything on them:
+
+| Channel | Means |
+|---|---|
+| `stitch:installed` | Stitch 0.6.6 or newer is installed |
+| `stitch:format/<n>` | the stitch format it reads (`1`) |
+| `stitch:version/<version>` | its version, lowercased (`0.6.6`) |
+
+A Bukkit or Paper plugin reads them with the Bukkit API alone, no packet library:
+
+```java
+@EventHandler
+public void onJoin(PlayerJoinEvent event) {
+    Player player = event.getPlayer();
+    // a second later: on 1.18.2 to 1.20.1 the channels arrive just after the join
+    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        boolean stitch = player.getListeningPluginChannels().contains("stitch:installed");
+    }, 20L);
+}
+```
+
+From 1.20.2 the channels are registered during configuration, before `PlayerJoinEvent`, and Paper fires no
+`PlayerRegisterChannelEvent` for them: read `getListeningPluginChannels()` instead. On Forge the mod
+registers nothing.
+
+</details>
+
 ## Features
 
 | | |

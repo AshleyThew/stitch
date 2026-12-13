@@ -50,5 +50,9 @@ val minecraftJar = providers.gradleProperty("stitch.minecraftJar")
 dependencies {
     compileOnly(files(minecraftJar))
     compileOnly("net.fabricmc:fabric-loader:0.19.5")
+    // Mixin's annotations and Netty, for the plugin channel announcement in fabric/src (Loom brings both
+    // to the legacy builds)
+    compileOnly("net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7")
+    compileOnly("io.netty:netty-transport:4.1.82.Final")
     compileOnly("org.slf4j:slf4j-api:2.0.17")
 }

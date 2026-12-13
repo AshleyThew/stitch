@@ -28,6 +28,8 @@ val parts = linkedMapOf(
 // Forge 1.18.2 reads every class in a mod jar as it starts, and nothing newer than Java 17's
 val newestClassFile = 61
 
+val connectionMixin = "io/github/ashleythew/stitch/fabric/mixin/ConnectionMixin.class"
+
 val metadata = tasks.register<Copy>("metadata") {
     val fabric = mapOf("version" to project.version.toString(), "minecraft" to ">=1.18.2")
     // Forge with OptiFine runs to 26.2; 1.18.2's resource pack format up to 26.2's
@@ -55,9 +57,14 @@ tasks.register<Jar>("jar") {
         check(missing.isEmpty()) { "Build Stitch's parts first (see mod/build.gradle.kts); missing: ${missing.joinToString()}" }
     }
     from(metadata)
-    files.forEach { part ->
-        from({ zipTree(part) }) {
+    parts.forEach { (path, variant) ->
+        from({ zipTree(rootProject.file(path)) }) {
             exclude("fabric.mod.json", "META-INF/**", "pack.mcmeta")
+            // the announcement's mixin names Connection by intermediary's name and Minecraft's own, and
+            // Loom's remapping turns the second into the first, so it comes from a 26.x build
+            if (variant.startsWith("intermediary")) {
+                exclude(connectionMixin)
+            }
         }
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -70,6 +77,10 @@ tasks.register<Jar>("jar") {
             check(!tree.matching { include("io/github/ashleythew/stitch/minecraft/$variant/Stitches.class") }.isEmpty) {
                 "stitch.jar has no $variant reader"
             }
+        }
+        val mixin = tree.matching { include(connectionMixin) }.singleFile.readBytes().toString(Charsets.ISO_8859_1).replace('.', '/')
+        listOf("net/minecraft/class_2535", "net/minecraft/network/Connection").forEach {
+            check(mixin.contains(it)) { "stitch.jar's ConnectionMixin doesn't target $it" }
         }
         tree.matching { include("**/*.class") }.visit {
             if (!isDirectory) {

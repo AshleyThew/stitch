@@ -1,5 +1,6 @@
 package io.github.ashleythew.stitch.fabric;
 
+import io.github.ashleythew.stitch.core.Stitch;
 import io.github.ashleythew.stitch.iris.IrisShape;
 import io.github.ashleythew.stitch.iris.IrisWeaving;
 import io.github.ashleythew.stitch.lilo.LiloWeaving;
@@ -19,7 +20,9 @@ public final class StitchMod implements ClientModInitializer {
         var stitches = Readers.of(variant(loader));
         IrisWeaving.stitches(stitches);
         LiloWeaving.stitches(stitches);
-        IrisWeaving.LOG.info("Stitch {}: {}", loader.getModContainer("stitch").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?"),
+        String version = loader.getModContainer("stitch").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?");
+        Announcement.channels(version, Stitch.FORMAT);
+        IrisWeaving.LOG.info("Stitch {}: {}", version,
             loader.isModLoaded("iris") ? "weaving stitches into Iris's shader pack programs"
                 : loader.isModLoaded("lilo") ? "weaving stitches into LILO's shader pack programs" : "neither Iris nor LILO is installed, so there is nothing to weave into");
     }
