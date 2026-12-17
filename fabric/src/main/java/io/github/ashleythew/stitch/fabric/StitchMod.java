@@ -18,9 +18,13 @@ public final class StitchMod implements ClientModInitializer {
     public void onInitializeClient() {
         FabricLoader loader = FabricLoader.getInstance();
         IrisShape.viewSpace(before(loader, "1.20.5"));
-        var stitches = Readers.of(variant(loader));
+        String variant = variant(loader);
+        var stitches = Readers.of(variant);
         IrisWeaving.stitches(stitches);
         LiloWeaving.stitches(stitches);
+        if (loader.isModLoaded("iris")) {
+            Readers.onReload(variant, IrisWeaving::reloaded);
+        }
         String version = loader.getModContainer("stitch").map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?");
         Announcement.channels(version, Stitch.FORMAT);
         IrisWeaving.LOG.info("Stitch {}: {}", version,

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -237,6 +238,32 @@ public final class Stitch {
     /** A name unique to this stitch, for its prefix: example:flared_leggings -> example_flared_leggings. */
     public String prefix() {
         return id.replaceAll("[^a-z0-9]", "_");
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof Stitch other)) {
+            return false;
+        }
+        return order == other.order
+            && core == other.core
+            && Objects.equals(id, other.id)
+            && Objects.equals(targets, other.targets)
+            && Objects.equals(vertex, other.vertex)
+            && Objects.equals(fragment, other.fragment)
+            && Objects.equals(varyings, other.varyings)
+            && Objects.equals(uniforms, other.uniforms)
+            && Objects.equals(requires, other.requires)
+            && Objects.equals(uses, other.uses)
+            && Objects.equals(passes, other.passes);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, targets, vertex, fragment, varyings, uniforms, requires, uses, passes, order, core);
     }
 
     @Override

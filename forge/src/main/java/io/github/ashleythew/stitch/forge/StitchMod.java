@@ -24,11 +24,16 @@ public final class StitchMod {
         boolean official = official();
         // Forge moved to Minecraft's own names at 1.20.6, past 1.20.5, when entity vertices left view space
         OptiFineShape.viewSpace(!official);
-        OptiFineWeaving.stitches(Readers.of(official ? "official" : listsToMap() ? "srg119" : "srg118"));
+        String variant = official ? "official" : listsToMap() ? "srg119" : "srg118";
+        OptiFineWeaving.stitches(Readers.of(variant));
+        boolean optifine = present("net.optifine.Config");
+        if (optifine) {
+            Readers.onReload(variant, OptiFineWeaving::reloaded);
+        }
         // the plugin channels a server can tell the mod by (see stitch-forge.mixins.json)
         Announcement.channels(Build.VERSION, Stitch.FORMAT);
         OptiFineWeaving.LOG.info("Stitch {}: {}", Build.VERSION,
-            present("net.optifine.Config") ? "weaving stitches into OptiFine's shader pack programs" : "OptiFine isn't installed, so there is nothing to weave into");
+            optifine ? "weaving stitches into OptiFine's shader pack programs" : "OptiFine isn't installed, so there is nothing to weave into");
     }
 
     /**
