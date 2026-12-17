@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -35,6 +36,13 @@ public final class IrisWeaving {
     /** The stitches in the enabled resource packs; set by the loader's mod. */
     private static volatile Supplier<List<Stitch>> stitches = List::of;
 
+    /** The stitches last read while building an Iris program, or null before any program was built (or after a reload was triggered). */
+    static volatile List<Stitch> lastWoven;
+
+    /** Hooks for Iris's shader-pack state and reload; overridden in tests. */
+    static volatile BooleanSupplier active = IrisReload::active;
+    static volatile Runnable reload = IrisReload::reload;
+
     /** The name of the program Iris is building on this thread, for Iris releases that don't pass it on. */
     private static final ThreadLocal<String> BUILDING = new ThreadLocal<>();
 
@@ -43,6 +51,21 @@ public final class IrisWeaving {
 
     public static void stitches(Supplier<List<Stitch>> source) {
         stitches = source;
+    }
+
+    /** Resource packs finished reloading: reload Iris if the stitches changed while a shader pack is active. */
+    public static void reloaded() {
+        List<Stitch> previous = lastWoven;
+        if (previous == null) {
+            return;
+        }
+        List<Stitch> current = List.copyOf(stitches.get());
+        if (current.equals(previous) || !active.getAsBoolean()) {
+            return;
+        }
+        LOG.info("stitches changed ({} -> {}), reloading Iris", previous, current);
+        lastWoven = null;
+        reload.run();
     }
 
     /** Iris has started building the named program. */
@@ -91,8 +114,10 @@ public final class IrisWeaving {
         }
         String vertex = program.get(vertexKey);
         String fragment = program.get(fragmentKey);
+        List<Stitch> all = List.copyOf(stitches.get());
+        lastWoven = all;
         List<Stitch> use = new ArrayList<>();
-        for (Stitch s : stitches.get()) {
+        for (Stitch s : all) {
             if (s.targets().stream().anyMatch(targets::contains)) {
                 use.add(s);
             }

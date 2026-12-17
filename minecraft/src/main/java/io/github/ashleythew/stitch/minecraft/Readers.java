@@ -42,4 +42,15 @@ public final class Readers {
             }
         };
     }
+
+    /** Runs {@code listener} on the render thread after resource packs reload. */
+    public static void onReload(String variant, Runnable listener) {
+        try {
+            Class.forName(Readers.class.getPackageName() + "." + variant + ".Stitches")
+                .getMethod("onReload", Runnable.class)
+                .invoke(null, listener);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Stitch has no resource pack reader " + variant, e);
+        }
+    }
 }

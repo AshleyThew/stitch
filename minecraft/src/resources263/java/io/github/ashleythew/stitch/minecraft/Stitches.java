@@ -4,8 +4,10 @@ import io.github.ashleythew.stitch.core.Stitch;
 import io.github.ashleythew.stitch.core.StitchException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The stitches in the enabled resource packs: assets/&lt;namespace&gt;/stitches/**.json. Everything under
@@ -26,15 +29,24 @@ import java.util.TreeMap;
 public final class Stitches {
 
     private static final Logger LOG = LoggerFactory.getLogger("stitch");
+    private static final AtomicBoolean WATCHING = new AtomicBoolean();
+    private static volatile Runnable onReload = () -> {};
 
     private Stitches() {
     }
 
+    /** Runs {@code listener} on the render thread after resource packs reload. */
+    public static void onReload(Runnable listener) {
+        onReload = listener == null ? () -> {} : listener;
+    }
+
     /** Every valid stitch, by id; an invalid one is logged and left out. */
     public static List<Stitch> read() {
+        ResourceManager resources = Minecraft.getInstance().getResourceManager();
+        watch(resources);
         Map<String, Resource> files = new HashMap<>();
         ResourceManager.Selector everything = id -> true;
-        for (Map.Entry<Identifier, Resource> e : Minecraft.getInstance().getResourceManager().listResources("stitches", everything).entrySet()) {
+        for (Map.Entry<Identifier, Resource> e : resources.listResources("stitches", everything).entrySet()) {
             files.put(e.getKey().toString(), e.getValue());
         }
         Map<String, Resource> definitions = new TreeMap<>();
@@ -61,6 +73,13 @@ public final class Stitches {
             }
         }
         return out;
+    }
+
+    private static void watch(ResourceManager resources) {
+        if (resources instanceof ReloadableResourceManager reloadable && WATCHING.compareAndSet(false, true)) {
+            ResourceManagerReloadListener listener = ignored -> Minecraft.getInstance().execute(() -> onReload.run());
+            Minecraft.getInstance().execute(() -> reloadable.registerReloadListener(listener));
+        }
     }
 
     private static String text(Resource resource) throws IOException {

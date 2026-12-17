@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,6 +38,9 @@ public final class OptiFineWeaving {
     /** The stitches in the enabled resource packs; set by the loader's mod. */
     private static volatile Supplier<List<Stitch>> stitches = List::of;
 
+    /** The stitches last read while building an OptiFine program, or null before any program was built (or after a reload was triggered). */
+    static volatile List<Stitch> lastWoven;
+
     /** The driver's GL extensions, which GLSL defines as macros; read once, on the render thread. */
     private static volatile Set<String> extensions;
 
@@ -48,6 +52,21 @@ public final class OptiFineWeaving {
 
     public static void stitches(Supplier<List<Stitch>> source) {
         stitches = source;
+    }
+
+    /** Resource packs finished reloading: reload OptiFine's shader pack if the stitches changed while one is active. */
+    public static void reloaded() {
+        List<Stitch> previous = lastWoven;
+        if (previous == null) {
+            return;
+        }
+        List<Stitch> current = List.copyOf(stitches.get());
+        if (current.equals(previous) || !shaderPackLoaded()) {
+            return;
+        }
+        LOG.info("stitches changed ({} -> {}), reloading OptiFine", previous, current);
+        lastWoven = null;
+        reloadShaderPack();
     }
 
     /** OptiFine has started compiling a stage (vertex, fragment, geometry) of the named program. */
@@ -92,8 +111,10 @@ public final class OptiFineWeaving {
         if (targets.isEmpty()) {
             return source;
         }
+        List<Stitch> all = List.copyOf(stitches.get());
+        lastWoven = all;
         List<Stitch> use = new ArrayList<>();
-        for (Stitch s : stitches.get()) {
+        for (Stitch s : all) {
             if (s.targets().stream().anyMatch(targets::contains)) {
                 use.add(s);
             }
@@ -144,6 +165,27 @@ public final class OptiFineWeaving {
             extensions = out;
         }
         return out;
+    }
+
+    private static boolean shaderPackLoaded() {
+        try {
+            Class<?> shaders = Class.forName("net.optifine.shaders.Shaders", false, OptiFineWeaving.class.getClassLoader());
+            return shaders.getField("shaderPackLoaded").getBoolean(null);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static void reloadShaderPack() {
+        try {
+            Class<?> shaders = Class.forName("net.optifine.shaders.Shaders", false, OptiFineWeaving.class.getClassLoader());
+            shaders.getMethod("loadShaderPack").invoke(null);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            LOG.warn("couldn't reload OptiFine after resource pack change: {}", cause.toString());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("couldn't reload OptiFine after resource pack change: {}", e.toString());
+        }
     }
 
     private static void dump(String program, String kind, String stage, String source) {

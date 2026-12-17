@@ -8,6 +8,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -460,6 +461,17 @@ class CoreTest {
         Weaver.Woven w = Weaver.weave(vertex, FRAGMENT, shape, List.of(s));
         assertEquals(1, w.vertex().split("uniform float viewHeight;", -1).length - 1);
         assertTrue(w.vertex().contains("uniform float viewWidth;"));
+    }
+
+    @Test
+    void stitchEqualityTracksContentChanges() {
+        String json = "{\"format\": 1, \"targets\": [\"text_world\"], \"vertex\": \"test:v.glsl\"}";
+        Stitch a = stitch(json, Map.of("test:v.glsl", "void stitch_vertex(inout StitchVertex v) {}"));
+        Stitch same = stitch(json, Map.of("test:v.glsl", "void stitch_vertex(inout StitchVertex v) {}"));
+        Stitch edited = stitch(json, Map.of("test:v.glsl", "void stitch_vertex(inout StitchVertex v) { v.hidden = true; }"));
+        assertEquals(a, same);
+        assertEquals(a.hashCode(), same.hashCode());
+        assertNotEquals(a, edited);
     }
 
     @Test
