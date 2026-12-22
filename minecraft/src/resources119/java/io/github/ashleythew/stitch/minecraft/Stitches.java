@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
@@ -32,11 +33,16 @@ public final class Stitches {
     private static final Logger LOG = LoggerFactory.getLogger("stitch");
     private static final AtomicBoolean WATCHING = new AtomicBoolean();
     private static volatile Runnable onReload = () -> {};
+    /** Each invalid stitch's message at the last read, by id: a read logs only those new or changed since. */
+    private static volatile Map<String, String> invalid = Map.of();
 
     private Stitches() {
     }
 
-    /** Runs {@code listener} on the render thread after resource packs reload. */
+    /**
+     * Runs {@code listener} on the render thread during each resource pack reload, late in its apply phase:
+     * once the reload listeners registered before this reader's have applied, with the new packs readable.
+     */
     public static void onReload(Runnable listener) {
         onReload = listener == null ? () -> {} : listener;
     }
@@ -45,7 +51,7 @@ public final class Stitches {
     @SuppressWarnings("rawtypes")
     private static final Predicate EVERYTHING = id -> true;
 
-    /** Every valid stitch, by id; an invalid one is logged and left out. */
+    /** Every valid stitch, by id; an invalid one is left out, and logged unless the last read logged it the same. */
     @SuppressWarnings("unchecked")
     public static List<Stitch> read() {
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
@@ -62,6 +68,8 @@ public final class Stitches {
             }
         });
         List<Stitch> out = new ArrayList<>();
+        Map<String, String> wasInvalid = invalid;
+        Map<String, String> nowInvalid = new HashMap<>();
         for (Map.Entry<String, Resource> e : definitions.entrySet()) {
             String[] parts = e.getKey().split(":", 2);
             String id = parts[0] + ":" + parts[1].substring("stitches/".length(), parts[1].length() - ".json".length());
@@ -75,15 +83,23 @@ public final class Stitches {
                     }
                 }));
             } catch (StitchException | IOException ex) {
-                LOG.warn("stitch {} left out: {}", id, ex.getMessage());
+                nowInvalid.put(id, ex.getMessage());
+                if (!wasInvalid.containsKey(id) || !Objects.equals(wasInvalid.get(id), ex.getMessage())) {
+                    LOG.warn("stitch {} left out: {}", id, ex.getMessage());
+                }
             }
         }
+        invalid = nowInvalid;
         return out;
     }
 
     private static void watch(ResourceManager resources) {
         if (resources instanceof ReloadableResourceManager reloadable && WATCHING.compareAndSet(false, true)) {
+            // posted through execute, which queues when called inside a task as an apply is: so onReload runs
+            // after this apply task rather than inside it
             ResourceManagerReloadListener listener = ignored -> Minecraft.getInstance().execute(() -> onReload.run());
+            // and registered through it, onto the render thread that runs reloads, as a stitch may first be read off
+            // that thread or in the middle of one of its tasks
             Minecraft.getInstance().execute(() -> reloadable.registerReloadListener(listener));
         }
     }

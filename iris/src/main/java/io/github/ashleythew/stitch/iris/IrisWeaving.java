@@ -53,7 +53,10 @@ public final class IrisWeaving {
         stitches = source;
     }
 
-    /** Resource packs finished reloading: reload Iris if the stitches changed while a shader pack is active. */
+    /**
+     * Resource packs are reloading (on the render thread, late in the reload's apply phase, with the new packs
+     * readable): reload Iris if the stitches changed while a shader pack's pipeline is built.
+     */
     public static void reloaded() {
         List<Stitch> previous = lastWoven;
         if (previous == null) {

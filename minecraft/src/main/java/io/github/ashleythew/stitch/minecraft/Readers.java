@@ -43,7 +43,11 @@ public final class Readers {
         };
     }
 
-    /** Runs {@code listener} on the render thread after resource packs reload. */
+    /**
+     * Runs {@code listener} on the render thread during each resource pack reload, late in its apply phase:
+     * once the reload listeners registered before the reader's (at its first read) have applied, with the
+     * new packs readable.
+     */
     public static void onReload(String variant, Runnable listener) {
         try {
             Class.forName(Readers.class.getPackageName() + "." + variant + ".Stitches")

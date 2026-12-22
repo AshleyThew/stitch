@@ -5,8 +5,9 @@ import java.lang.reflect.Method;
 import java.util.Optional;
 
 /**
- * Reloads Iris's shader pack after resource packs change, by reflection (nothing in this module compiles
- * against Iris). Iris 1.6 lives in net.coderbot.iris and 1.7+ in net.irisshaders.iris.
+ * Reloads Iris's shader pack after resource packs change, while a pack's pipeline is built, by reflection
+ * (nothing in this module compiles against Iris). Iris 1.6 lives in net.coderbot.iris and 1.7+ in
+ * net.irisshaders.iris.
  */
 final class IrisReload {
 
@@ -17,7 +18,10 @@ final class IrisReload {
     private IrisReload() {
     }
 
-    /** Whether Iris currently has a shader pack pipeline built and active. */
+    /**
+     * Whether a shader pack's pipeline is built right now. With none (the title screen) there is nothing to
+     * reload: the next pipeline Iris builds weaves the current stitches anyway.
+     */
     static boolean active() {
         Class<?> iris = irisClass();
         if (iris == null) {
@@ -27,14 +31,25 @@ final class IrisReload {
             Method quick = iris.getMethod("isPackInUseQuick");
             return Boolean.TRUE.equals(quick.invoke(null));
         } catch (NoSuchMethodException e) {
+            // older Iris: a pack is loaded and a pipeline built (with no pack loaded, a pipeline is vanilla's)
             try {
                 Object pack = iris.getMethod("getCurrentPack").invoke(null);
-                return pack instanceof Optional<?> opt && opt.isPresent();
+                return pack instanceof Optional<?> opt && opt.isPresent() && pipelineBuilt(iris);
             } catch (ReflectiveOperationException | RuntimeException ex) {
                 return false;
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
+        }
+    }
+
+    /** Whether Iris has a pipeline built; true if that can't be read, leaving the loaded pack to decide. */
+    private static boolean pipelineBuilt(Class<?> iris) {
+        try {
+            Object manager = iris.getMethod("getPipelineManager").invoke(null);
+            return manager == null || manager.getClass().getMethod("getPipelineNullable").invoke(manager) != null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return true;
         }
     }
 

@@ -54,7 +54,10 @@ public final class OptiFineWeaving {
         stitches = source;
     }
 
-    /** Resource packs finished reloading: reload OptiFine's shader pack if the stitches changed while one is active. */
+    /**
+     * Resource packs are reloading (on the render thread, late in the reload's apply phase, with the new packs
+     * readable): reload OptiFine's shader pack if the stitches changed while one is loaded.
+     */
     public static void reloaded() {
         List<Stitch> previous = lastWoven;
         if (previous == null) {
@@ -176,9 +179,15 @@ public final class OptiFineWeaving {
         }
     }
 
+    /**
+     * What OptiFine's own /reloadShaders does: loadShaderPack() alone reads the pack again but keeps the
+     * programs it compiled; only uninit() deletes them and marks the pack uninitialised, so the next frame's
+     * beginRender has init() compile (and weave) them anew.
+     */
     private static void reloadShaderPack() {
         try {
             Class<?> shaders = Class.forName("net.optifine.shaders.Shaders", false, OptiFineWeaving.class.getClassLoader());
+            shaders.getMethod("uninit").invoke(null);
             shaders.getMethod("loadShaderPack").invoke(null);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
