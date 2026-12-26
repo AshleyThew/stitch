@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Applies each mixin only where its Iris class is there: Iris 1.6 (to Minecraft 1.19.4) lives in
@@ -13,6 +14,13 @@ import java.util.Set;
  * are looked for as resources, so nothing is loaded early.
  */
 public final class IrisMixinPlugin implements IMixinConfigPlugin {
+
+    private static final Set<String> APPLIED = ConcurrentHashMap.newKeySet();
+
+    /** Whether this module's mixins went into that class, once it is loaded: one that doesn't fit is only logged. */
+    public static boolean applied(String targetClassName) {
+        return APPLIED.contains(targetClassName);
+    }
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
@@ -43,5 +51,6 @@ public final class IrisMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        APPLIED.add(targetClassName.replace('/', '.'));
     }
 }

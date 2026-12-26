@@ -1,5 +1,6 @@
 package io.github.ashleythew.stitch.iris;
 
+import io.github.ashleythew.stitch.iris.mixin.IrisMixinPlugin;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL13C;
@@ -10,6 +11,8 @@ import org.lwjgl.opengl.GL42C;
 import org.lwjgl.opengl.GLCapabilities;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
+import java.util.function.Supplier;
 
 /**
  * What stitches put on the screen in a colour of its own (screen_position with final_color), drawn over the picture
@@ -19,13 +22,21 @@ import java.lang.reflect.Field;
  * <p>So the woven program puts it in a texture instead, one 32 bit number a pixel, the layer over the colour: the
  * largest stays, whatever order the graphics card draws in. When Iris has drawn the last pass into Minecraft's
  * picture, and before any screen, that texture is drawn over it and cleared for the next frame. Nothing here knows
- * one shader pack from another. It needs what OpenGL 4.3 has; without it (macOS), with Iris 1.12, or if anything fails, the
+ * one shader pack from another. It needs what OpenGL 4.3 has; without it (macOS), under Vulkan, or if anything fails, the
  * texture is a single pixel, or not in the program at all, and the fragment stays in the shader pack's picture.
  */
 public final class IrisOverlay {
 
     /** An image unit Iris is the least likely to use: it hands them out from 0, and OpenGL 4.2 has eight or more. */
     private static final int UNIT = 7;
+
+    private static final String NAME = "stitch_over_picture";
+    /** Iris 1.12's: what a program samples and writes to, one of its images, and an image's format. */
+    private static final String SAMPLERS = "net.irisshaders.iris.samplers.ProgramSamplers";
+    private static final String IMAGE = "net.irisshaders.iris.backend.IrisImage";
+    private static final String FORMAT = "net.irisshaders.iris.gl.texture.InternalTextureFormat";
+    /** Iris to 1.11 keeps the OpenGL name of Minecraft's picture in its last pass, to know when it changes. */
+    private static final String LAST_COLOR = "lastColorTextureId";
 
     /** What the woven fragment shader declares, extensions first. */
     static final String DECLARATION = """
@@ -94,8 +105,11 @@ public final class IrisOverlay {
 
     private static boolean able() {
         try {
-            if (IrisCompiler.reparses()) {
-                // Iris 1.12 turns the shader pack off over an image it wasn't told of
+            if (IrisCompiler.reparses() && IrisCompiler.vulkan()) {
+                return false;
+            }
+            if (!known()) {
+                IrisWeaving.LOG.info("This Iris isn't one Stitch can draw over: what stitches put on the screen goes in the shader pack's picture");
                 return false;
             }
             GLCapabilities gl = GL.getCapabilities();
@@ -107,6 +121,69 @@ public final class IrisOverlay {
         } catch (IllegalStateException | LinkageError e) {
             // no OpenGL here: a test, or a renderer of another kind
             return false;
+        }
+    }
+
+    /**
+     * Whether this Iris is one of the two kinds the overlay works with. To 1.11 it leaves an image it doesn't know
+     * alone; from 1.12 it turns the shader pack off over one, so there Stitch must be able to tell it of the overlay.
+     */
+    private static boolean known() {
+        Class<?> samplers = find(SAMPLERS);
+        if (samplers != null) {
+            return IrisMixinPlugin.applied(SAMPLERS) && find(IMAGE) != null && find(FORMAT) != null;
+        }
+        if (IrisCompiler.reparses()) {
+            return false;
+        }
+        for (String name : new String[] {"net.irisshaders.iris.pipeline.FinalPassRenderer", "net.coderbot.iris.postprocess.FinalPassRenderer"}) {
+            Class<?> finalPass = find(name);
+            if (finalPass != null) {
+                try {
+                    finalPass.getDeclaredField(LAST_COLOR);
+                    return IrisMixinPlugin.applied(name);
+                } catch (NoSuchFieldException e) {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Class<?> find(String name) {
+        try {
+            return Class.forName(name, false, IrisOverlay.class.getClassLoader());
+        } catch (ClassNotFoundException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Iris 1.12 is about to check a program's samplers and images (its ProgramSamplers): the overlay is given as one
+     * of its own images, which it asks for its OpenGL name, and binds, each time it uses the program.
+     */
+    public static void register(Object samplers) {
+        try {
+            Class<?> type = samplers.getClass();
+            if (!(Boolean) type.getMethod("hasImage", String.class).invoke(samplers, NAME)) {
+                return;
+            }
+            Object image = Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {find(IMAGE)}, (proxy, method, args) ->
+                switch (method.getName()) {
+                    case "getView" -> (long) (able ? texture : 0);
+                    case "getWidth" -> width;
+                    case "getHeight" -> height;
+                    case "getDepth" -> 1;
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    case "toString" -> NAME;
+                    default -> null;
+                });
+            Supplier<Object> supplier = () -> image;
+            type.getMethod("addImage", Supplier.class, find(FORMAT), String.class)
+                .invoke(samplers, supplier, find(FORMAT).getField("R32UI").get(null), NAME);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            IrisWeaving.LOG.warn("Couldn't tell Iris of the texture stitches draw on the screen with: {}", e.toString());
         }
     }
 
@@ -213,8 +290,15 @@ public final class IrisOverlay {
 
     /** Minecraft's picture, which the last pass was drawn into. */
     private static int mainTexture(Object finalPass) throws ReflectiveOperationException {
-        // Iris to 1.11 keeps its OpenGL name to know when it changes
-        Field last = finalPass.getClass().getDeclaredField("lastColorTextureId");
+        if (find(SAMPLERS) != null) {
+            // Iris 1.12, only for a Minecraft with its own names
+            Object minecraft = Class.forName("net.minecraft.client.Minecraft").getMethod("getInstance").invoke(null);
+            Object renderer = minecraft.getClass().getField("gameRenderer").get(minecraft);
+            Object target = renderer.getClass().getMethod("mainRenderTarget").invoke(renderer);
+            Object color = target.getClass().getMethod("getColorTexture").invoke(target);
+            return (Integer) color.getClass().getMethod("iris$getGlId").invoke(color);
+        }
+        Field last = finalPass.getClass().getDeclaredField(LAST_COLOR);
         last.setAccessible(true);
         return last.getInt(finalPass);
     }
