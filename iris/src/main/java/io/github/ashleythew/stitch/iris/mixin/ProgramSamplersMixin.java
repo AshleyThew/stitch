@@ -1,6 +1,6 @@
 package io.github.ashleythew.stitch.iris.mixin;
 
-import io.github.ashleythew.stitch.iris.IrisOverlay;
+import io.github.ashleythew.stitch.iris.IrisOverlayProgram;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -12,6 +12,6 @@ abstract class ProgramSamplersMixin {
 
     @Inject(method = "finish", at = @At("HEAD"))
     private void stitch$overlay(CallbackInfo ci) {
-        IrisOverlay.register(this);
+        IrisOverlayProgram.register(this);
     }
 }
