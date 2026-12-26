@@ -25,6 +25,8 @@ dependencies {
     // only Mixin's annotations and plugin interface (with the ASM it brings), which every loader's Mixin shares
     compileOnly("net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7")
     compileOnly("org.slf4j:slf4j-api:2.0.17")
+    // OpenGL itself, which every Minecraft brings (IrisOverlay): older than 1.18.2's, so it has all that is called
+    compileOnly("org.lwjgl:lwjgl-opengl:3.2.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
     testRuntimeOnly("org.slf4j:slf4j-api:2.0.17")

@@ -104,6 +104,10 @@ public final class IrisShape {
             // own colour goes over it at the end of main, its other outputs (normals, materials) left as they were
             if (Pattern.compile("out\\s+vec4\\s+iris_FragData0\\s*;").matcher(fragment).find()) {
                 shape.finalColor("iris_FragData0 = $C;", true);
+                // and what the stitch put on the screen goes over the picture the shader pack finished
+                if (IrisOverlay.available()) {
+                    shape.overlay(IrisOverlay.DECLARATION, IrisOverlay.WRITE);
+                }
             }
         }
         if (viewSpace) {

@@ -54,6 +54,10 @@ public final class ProgramShape {
     String finalWrite = null;
     /** Whether the final colour is written at the end of main, over what the program wrote, not at its start. */
     boolean finalAtEnd = false;
+    /** What the fragment shader declares for an overlay the reader draws over the finished picture, or null for none. */
+    String overlay = null;
+    /** The body of bool stitch_to_overlay(vec4 color, float layer): puts it there and says whether it did. */
+    String overlayWrite = null;
     /** A preprocessor condition true only where the program draws the stitches' target, or null for always. */
     String guard = null;
     final java.util.HashSet<String> capabilities = new java.util.HashSet<>();
@@ -239,6 +243,18 @@ public final class ProgramShape {
         this.finalWrite = write;
         this.finalAtEnd = atEnd;
         capabilities.add("final_color");
+        return this;
+    }
+
+    /**
+     * The reader draws a picture of its own over the finished one: a final colour (final_color) at a point the
+     * stitch put on the screen (screen_position) goes there, and out of the program's own picture, so nothing the
+     * renderer does to that later reaches it. The body is of a function from color and layer, true where it took
+     * the fragment; where it doesn't, the program draws the fragment as without one.
+     */
+    public ProgramShape overlay(String declaration, String body) {
+        this.overlay = declaration;
+        this.overlayWrite = body;
         return this;
     }
 

@@ -77,6 +77,8 @@ public final class Weaver {
         boolean view = wanted.contains("view_rotation") && shape.viewRotation != null;
         boolean eye = wanted.contains("eye_position") && shape.eye != null;
         boolean finalColor = wanted.contains("final_color") && shape.finalWrite != null;
+        // what is put on the screen in a colour of its own goes over the finished picture, where the reader draws one
+        boolean overlay = screen && finalColor && shape.overlay != null;
         StringBuilder finals = new StringBuilder();
         boolean depth = wanted.contains("fragment_depth") && shape.depth != null;
         // a depth is found from the fragment's own point, so it brings the fragment's position along
@@ -104,6 +106,11 @@ public final class Weaver {
             varyingsOut.append(layout).append("out vec3 ").append(FRAGMENT_POSITION).append(";\n");
             varyingsIn.append(layout).append("in vec3 ").append(FRAGMENT_POSITION).append(";\n");
         }
+        if (overlay) {
+            String layout = shape.layouts ? "layout(location = " + location++ + ") " : "";
+            varyingsOut.append(layout).append("flat out float ").append(OVERLAY_LAYER).append(";\n");
+            varyingsIn.append(layout).append("flat in float ").append(OVERLAY_LAYER).append(";\n");
+        }
         StringBuilder vertexCode = new StringBuilder(shape.preamble);
         if (shape.capabilities.contains("texture_size") && !Glsl.declaresUniform(vt, shape.sampler)) {
             vertexCode.append("uniform sampler2D ").append(shape.sampler).append(";\n");
@@ -117,7 +124,8 @@ public final class Weaver {
         if (screen) {
             vertexCode.append("vec4 stitch_screen_clip(vec2 p, float layer) {\n    ").append(shape.screen.strip()).append("\n}\n")
                 .append("void stitch_set_screen_position(vec2 p, float layer) {\n")
-                .append("    stitch_screen_position = stitch_screen_clip(p, layer);\n    stitch_on_screen = true;\n}\n");
+                .append("    stitch_screen_position = stitch_screen_clip(p, layer);\n    stitch_on_screen = true;\n")
+                .append(overlay ? "    " + OVERLAY_LAYER + " = layer;\n" : "").append("}\n");
         }
         if (view) {
             vertexCode.append("mat3 stitch_view_rotation() { return ").append(shape.viewRotation).append("; }\n");
@@ -125,7 +133,8 @@ public final class Weaver {
         if (eye) {
             vertexCode.append("vec3 stitch_eye_position() {\n    ").append(shape.eye.strip()).append("\n}\n");
         }
-        String fragmentTop = declarations(shape, uniforms, ft, fragment);
+        // the overlay's extensions go before anything else
+        String fragmentTop = (overlay ? shape.overlay.strip() + "\n" : "") + declarations(shape, uniforms, ft, fragment);
         // what the depth and the eye read, each line once, where the fragment shader hasn't it already
         java.util.Set<String> needed = new java.util.LinkedHashSet<>();
         if (depth && shape.depthDeclaration != null) {
@@ -163,6 +172,9 @@ public final class Weaver {
         run.append(", ").append(shape.corner != null ? "stitch_corner_index()" : "0").append(", false);\n");
         if (screen) {
             run.append("    stitch_on_screen = false;\n");
+            if (overlay) {
+                run.append("    ").append(OVERLAY_LAYER).append(" = -1.0;\n");
+            }
         }
         StringBuilder texel = new StringBuilder("vec4 stitch_texel_all(vec4 texel, vec2 uv) {\n    StitchFragment f = StitchFragment(uv, ")
             .append(shape.shadow).append(", ").append(fragmentPosition ? FRAGMENT_POSITION : "vec3(0.0)").append(");\n");
@@ -233,7 +245,12 @@ public final class Weaver {
         if (finals.length() > 0) {
             fragmentCode.append("bool stitch_final_all(out vec4 c) {\n").append(open).append(finals).append(close)
                 .append("    c = vec4(0.0);\n    return false;\n}\n");
+            if (overlay) {
+                fragmentCode.append("bool stitch_to_overlay(vec4 color, float layer) {\n    ").append(shape.overlayWrite.strip()).append("\n}\n");
+            }
             finalCall = "\n    {\n        vec4 stitch_final_color;\n        if (stitch_final_all(stitch_final_color)) {\n"
+                + (overlay ? "            if (" + OVERLAY_LAYER + " >= 0.0 && stitch_to_overlay(stitch_final_color, " + OVERLAY_LAYER + ")) {\n"
+                    + "                discard;\n            }\n" : "")
                 + shape.finalWrite.strip().replace("$C", "stitch_final_color")
                 + (shape.finalAtEnd ? "\n        }\n    }\n" : "\n            return;\n        }\n    }");
         }
@@ -267,6 +284,9 @@ public final class Weaver {
 
     /** The fragment's point in the vertex's position space, handed over by the reader (fragment_position). */
     private static final String FRAGMENT_POSITION = "stitch_fragment_position";
+
+    /** The layer the vertex was put on the screen at, or -1 where it wasn't, for the overlay. */
+    private static final String OVERLAY_LAYER = "stitch_overlay_layer";
 
     private static String helpers(ProgramShape shape, boolean vertex, boolean quad, boolean tangent) {
         StringBuilder out = new StringBuilder();

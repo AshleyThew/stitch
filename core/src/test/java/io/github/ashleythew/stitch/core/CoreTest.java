@@ -132,6 +132,34 @@ class CoreTest {
     }
 
     @Test
+    void overlay() {
+        String fragment = "bool stitch_final(out vec4 color) { color = vec4(1.0); return true; }";
+        Stitch onScreen = stitch("{\"format\": 1, \"targets\": [\"text_world\"], \"vertex\": \"test:v\", \"fragment\": \"test:f\", "
+            + "\"uses\": [\"final_color\", \"screen_position\"]}", Map.of("test:f", fragment,
+            "test:v", "void stitch_vertex(inout StitchVertex v) { stitch_set_screen_position(v.uv, 1.0); }"));
+        Stitch inWorld = stitch("{\"format\": 1, \"targets\": [\"text_world\"], \"fragment\": \"test:f\", \"uses\": [\"final_color\"]}",
+            Map.of("test:f", fragment));
+        java.util.function.Supplier<ProgramShape> without = () -> new ProgramShape().input("position", "Position").input("uv", "UV0")
+            .albedo("Sampler0", Set.of("texture")).screenPosition("return vec4(p, 0.0, 1.0);").finalColor("fragColor = $C;", true);
+        java.util.function.Supplier<ProgramShape> with = () -> without.get().overlay("#extension GL_X : enable", "return true;");
+        Weaver.Woven woven = Weaver.weave(VERTEX, FRAGMENT, with.get(), List.of(onScreen));
+        // the layer goes along, -1 until the stitch puts the vertex on the screen
+        assertTrue(woven.vertex().contains("flat out float stitch_overlay_layer;"));
+        assertTrue(woven.vertex().contains("stitch_overlay_layer = layer;"));
+        assertTrue(woven.vertex().contains("stitch_overlay_layer = -1.0;"));
+        // out of the program's picture where the overlay took it, before the program's own output is written
+        String f = woven.fragment();
+        int taken = f.indexOf("if (stitch_overlay_layer >= 0.0 && stitch_to_overlay(stitch_final_color, stitch_overlay_layer)) {");
+        assertTrue(taken > f.indexOf("void main()"));
+        assertTrue(f.indexOf("discard;", taken) < f.indexOf("fragColor = stitch_final_color;"));
+        // an extension comes before everything but #version
+        assertTrue(f.indexOf("#extension GL_X : enable") < f.indexOf("uniform sampler2D"));
+        // nothing of it for a stitch that only colours things in the world, or a reader without an overlay
+        assertFalse(Weaver.weave(VERTEX, FRAGMENT, with.get(), List.of(inWorld)).fragment().contains("overlay_layer"));
+        assertFalse(Weaver.weave(VERTEX, FRAGMENT, without.get(), List.of(onScreen)).fragment().contains("overlay_layer"));
+    }
+
+    @Test
     void screenPositionAndViewRotation() {
         Stitch s = stitch("{\"format\": 1, \"targets\": [\"text_world\"], \"core\": false, \"vertex\": \"test:v\","
                 + " \"uses\": [\"screen_position\", \"view_rotation\"]}",
