@@ -2,6 +2,7 @@ package io.github.ashleythew.stitch.fabric;
 
 import io.github.ashleythew.stitch.announce.Announcement;
 import io.github.ashleythew.stitch.core.Stitch;
+import io.github.ashleythew.stitch.iris.IrisClock;
 import io.github.ashleythew.stitch.iris.IrisShape;
 import io.github.ashleythew.stitch.iris.IrisWeaving;
 import io.github.ashleythew.stitch.lilo.LiloWeaving;
@@ -20,6 +21,7 @@ public final class StitchMod implements ClientModInitializer {
         IrisShape.viewSpace(before(loader, "1.20.5"));
         String variant = variant(loader);
         var stitches = Readers.of(variant);
+        IrisClock.ticks(Readers.clock(variant));
         IrisWeaving.stitches(stitches);
         LiloWeaving.stitches(stitches);
         if (loader.isModLoaded("iris")) {

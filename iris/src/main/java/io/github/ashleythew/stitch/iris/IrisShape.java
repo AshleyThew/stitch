@@ -85,10 +85,14 @@ public final class IrisShape {
             .inScreen("false")
             // GLSL 330 without separate shader objects: varyings are matched by name, no layout locations
             .layouts(false)
-            // shader packs' clock, in seconds: a Minecraft day is 1200 of them
-            .uniform("game_time", "fract(frameTimeCounter / 1200.0)", "frameTimeCounter", "uniform float frameTimeCounter;")
             // the size shader packs draw the world at
             .uniform("screen_size", "vec2(viewWidth, viewHeight)", "viewWidth", "uniform float viewWidth;\nuniform float viewHeight;");
+        if (IrisClock.available()) {
+            shape.uniform("game_time", IrisClock.UNIFORM, IrisClock.UNIFORM, "uniform float " + IrisClock.UNIFORM + ";");
+        } else {
+            // shader packs' clock, in seconds: a Minecraft day is 1200 of them
+            shape.uniform("game_time", "fract(frameTimeCounter / 1200.0)", "frameTimeCounter", "uniform float frameTimeCounter;");
+        }
         String view = shadow ? "shadowModelView" : "gbufferModelView";
         if (!Glsl.declaresUniform(vt, view)) {
             shape.preamble("uniform mat4 " + view + ";\n");

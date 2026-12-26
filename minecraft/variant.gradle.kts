@@ -14,6 +14,10 @@ val minecraftSources = tasks.register<Sync>("minecraftSources") {
     from(rootProject.file("minecraft/src/$reader/java/io/github/ashleythew/stitch/minecraft")) {
         into("io/github/ashleythew/stitch/minecraft/$variant")
     }
+    // the world's clock, whose source is the same for every build
+    from(rootProject.file("minecraft/src/clock/java/io/github/ashleythew/stitch/minecraft")) {
+        into("io/github/ashleythew/stitch/minecraft/$variant")
+    }
     filter { line ->
         line.replace("package io.github.ashleythew.stitch.minecraft;", "package io.github.ashleythew.stitch.minecraft.$variant;")
     }

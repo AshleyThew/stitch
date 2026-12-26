@@ -143,7 +143,7 @@ reconstruction) gets the function on each sample.
 | `stitch_in_screen()` | none | True in a screen (GUI), false in the world. Vertex only |
 | `stitch_up()` | `orientation` | Up, in `position`'s space: the world's up, or the screen's in a screen's entity preview (the player in the inventory). Vertex only |
 | `stitch_handedness()` | `orientation` | 1, or -1 where that space is mirrored, so `cross(stitch_up(), normal) * stitch_handedness()` always runs to the model's left on its front. Vertex only |
-| `stitch_game_time` | uniform `game_time` | 0-1 over twenty minutes, Minecraft's day (`* 1200.0` gives seconds); in both functions. Under a shader pack it runs on the shader pack's clock |
+| `stitch_game_time` | uniform `game_time` | 0-1 over twenty minutes, Minecraft's day (`* 1200.0` gives seconds); in both functions. From the world's game time, so a stitch can be told when something starts; under OptiFine it runs on the shader pack's clock, which only says how much time passes |
 | `stitch_screen_size` | uniform `screen_size` | Framebuffer size in pixels |
 | `stitch_vertex_index()` | `vertex_index` | The vertex's number in its draw, counted as `corner` is (-1 where it can't be). Vertex only |
 | `stitch_quad_corners(out vec3 position[4], out vec2 uv[4])` | `quad_corners` | The quad's four corners as submitted (before any stitch moved them), in corner order. Returns false, and leaves them 0, where the device can't share them this time: a stitch keeps a way to work without. Vertex only |

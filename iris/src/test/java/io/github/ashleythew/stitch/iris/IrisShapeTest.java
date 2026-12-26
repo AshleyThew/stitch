@@ -67,6 +67,20 @@ class IrisShapeTest {
         assertEquals(0, count(shadow, "uniform mat4 shadowModelView;"));
     }
 
+    @Test
+    void minecraftsClock() {
+        // the day's fraction of a game time, however long the world has run, with the frame's part of a tick
+        assertEquals(0.0, IrisClock.time(0, 0.0f));
+        assertEquals((6000 + 0.5) / 24000.0, IrisClock.time(24000L * 90000 + 6000, 0.5f), 1e-9);
+        // without Iris to give it, a stitch still runs on the shader pack's
+        Stitch s = Stitch.read("test:s", "{\"format\": 1, \"targets\": [\"item_world\"], \"vertex\": \"test:v\", \"uniforms\": [\"game_time\"]}",
+            Map.of("test:v", "void stitch_vertex(inout StitchVertex v) { v.position.y += stitch_game_time; }")::get);
+        String vertex = VERTEX.replace("$DECLARED", "");
+        String woven = Weaver.weave(vertex, FRAGMENT, IrisShape.of("entities_cutout", vertex, FRAGMENT), List.of(s)).vertex();
+        assertEquals(1, count(woven, "uniform float frameTimeCounter;"));
+        assertFalse(woven.contains(IrisClock.UNIFORM));
+    }
+
     /** The matrices as Iris 1.12 on Minecraft 26.4 declares them, in both stages. */
     private static final String BLOCKS = """
         layout(std140) uniform iris_DynamicTransforms {

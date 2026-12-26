@@ -5,6 +5,7 @@ import io.github.ashleythew.stitch.core.Stitch;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -15,6 +16,23 @@ import java.util.function.Supplier;
 public final class Readers {
 
     private Readers() {
+    }
+
+    /** The world's game time in ticks, by a variant's names (see Clock). */
+    public static LongSupplier clock(String variant) {
+        Method ticks;
+        try {
+            ticks = Class.forName(Readers.class.getPackageName() + "." + variant + ".Clock").getMethod("ticks");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Stitch has no clock " + variant, e);
+        }
+        return () -> {
+            try {
+                return (long) ticks.invoke(null);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        };
     }
 
     /** The reader for a variant, read through on every call. */
