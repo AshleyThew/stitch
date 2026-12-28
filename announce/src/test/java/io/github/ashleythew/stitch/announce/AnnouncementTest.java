@@ -10,6 +10,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -52,7 +54,23 @@ class AnnouncementTest {
             channel.pipeline().addBefore("packet_handler", "forge:vanilla_filter", new ChannelOutboundHandlerAdapter());
         }
         Announcement.install(channel);
+        channel.runPendingTasks();
         return channel;
+    }
+
+    /** Forge on 1.20.1 loses the server's answer when channelActive takes long: it only queues a task. */
+    @Test
+    void leavesItsWorkToATaskAfterTheConnectionsOwn() {
+        EmbeddedChannel channel = new EmbeddedChannel();
+        List<String> order = new ArrayList<>();
+        channel.pipeline().addLast("encoder", new Encoder());
+        channel.eventLoop().execute(() -> order.addAll(channel.pipeline().names()));
+        Announcement.install(channel);
+        assertTrue(channel.pipeline().names().stream().noneMatch(n -> n.startsWith("stitch_")));
+        channel.runPendingTasks();
+        assertTrue(order.stream().noneMatch(n -> n.startsWith("stitch_")), order.toString());
+        assertTrue(channel.pipeline().names().contains("stitch_announce_watcher"));
+        channel.finishAndReleaseAll();
     }
 
     private static String channelOf(ByteBuf buf) {

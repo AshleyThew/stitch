@@ -51,14 +51,46 @@ public final class Announcement {
         String all = String.join("\0", List.of("stitch:installed", "stitch:format/" + format,
             ("stitch:version/" + safe).substring(0, Math.min(64, 15 + safe.length()))));
         names = all.getBytes(StandardCharsets.UTF_8);
+        // loaded here, not while a connection comes up: see install
+        new Install(null);
     }
 
     /**
      * Watches a connection the client opens to a server. Singleplayer's (a local channel) and the
      * connections a game open to LAN accepts (children of its server channel) are left alone.
+     * <p>
+     * Called inside channelActive, which mustn't be held up. Forge on 1.20.1 turns the channel's reading
+     * on in a task of its own that waits for channelActive to end, while the thread that connects already
+     * sends the login and turns reading off for it: with the two crossed, reading never comes back on, the
+     * client hears nothing of the server and times out. So everything here, the loading of its classes above
+     * all, is left to a task after that one; the brand is written long after.
      */
     public static void install(Channel channel) {
-        if (names == null || channel instanceof LocalChannel || channel.parent() != null) {
+        if (names != null) {
+            channel.eventLoop().execute(new Install(channel));
+        }
+    }
+
+    private static final class Install implements Runnable {
+
+        private final Channel channel;
+
+        Install(Channel channel) {
+            this.channel = channel;
+        }
+
+        @Override
+        public void run() {
+            try {
+                watch(channel);
+            } catch (RuntimeException e) {
+                // the connection itself matters more than the announcement
+            }
+        }
+    }
+
+    private static void watch(Channel channel) {
+        if (channel instanceof LocalChannel || channel.parent() != null) {
             return;
         }
         ChannelPipeline pipeline = channel.pipeline();
