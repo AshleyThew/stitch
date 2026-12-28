@@ -106,7 +106,7 @@ public final class IrisShape {
                 shape.finalColor("iris_FragData0 = $C;", true);
                 // and what the stitch put on the screen goes over the picture the shader pack finished
                 if (IrisOverlay.available()) {
-                    shape.overlay(IrisOverlay.DECLARATION, IrisOverlay.WRITE);
+                    shape.overlay(IrisOverlay.DECLARATION, IrisOverlay.write());
                 }
             }
         }

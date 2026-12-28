@@ -20,8 +20,12 @@ import java.lang.reflect.Field;
  * <p>So the woven program puts it in a texture instead, one 32 bit number a pixel, the layer over the colour: the
  * largest stays, whatever order the graphics card draws in. When Iris has drawn the last pass into Minecraft's
  * picture, and before any screen, that texture is drawn over it and cleared for the next frame. Nothing here knows
- * one shader pack from another. It needs what OpenGL 4.3 has; without it (macOS), or if anything fails, the
+ * one shader pack from another. It needs what OpenGL 4.2 has; without it (macOS), or if anything fails, the
  * texture is a single pixel, or not in the program at all, and the fragment stays in the shader pack's picture.
+ *
+ * <p>An empty pixel is 1, not 0, so a program knows from the number it replaces whether there is a texture:
+ * OpenGL gives 0 outside one. Asking for its size instead takes GLSL 4.20 on some drivers (AMD's), whatever
+ * extensions they have, and shader packs are mostly 3.30.
  *
  * <p>This class draws it for Iris to 1.11, with OpenGL itself; for Iris 1.12, OpenGL and Vulkan alike, it is
  * {@link IrisOverlayProgram}, with what Iris draws its own passes with.
@@ -38,21 +42,31 @@ public final class IrisOverlay {
     /** What the woven fragment shader declares, extensions first. */
     static final String DECLARATION = """
         #extension GL_ARB_shader_image_load_store : enable
-        #extension GL_ARB_shader_image_size : enable
         #extension GL_ARB_shading_language_420pack : enable
         layout(binding = 7, r32ui) uniform uimage2D stitch_over_picture;
         """;
 
     /** Only solid colours: a see-through one would need the picture under it. */
     static final String WRITE = """
-        if (color.a < 0.999 || imageSize(stitch_over_picture).x <= 1) {
+        if (color.a < 0.999) {
                 return false;
             }
             uvec3 c = uvec3(round(clamp(color.rgb, 0.0, 1.0) * 255.0));
             uint over = uint(clamp(layer, 0.0, 254.0)) + 1u;
-            imageAtomicMax(stitch_over_picture, ivec2(gl_FragCoord.xy), (over << 24) | (c.r << 16) | (c.g << 8) | c.b);
-            return true;
+            return imageAtomicMax(stitch_over_picture, ivec2(gl_FragCoord.xy), (over << 24) | (c.r << 16) | (c.g << 8) | c.b) != 0u;
         """;
+
+    /** Vulkan promises no number outside a texture; its GLSL is always new enough to ask for the size. */
+    private static final String SIZED = """
+        if (imageSize(stitch_over_picture).x <= 1) {
+                return false;
+            }
+        """;
+
+    /** What the woven programs do with the texture, in the oldest GLSL Iris hands over. */
+    static final String TRIAL = "#version 330 core\n" + DECLARATION
+        + "out vec4 result;\nbool take(vec4 color, float layer) {\n    " + WRITE.strip()
+        + "\n}\nvoid main() {\n    if (take(vec4(1.0), 0.0)) {\n        discard;\n    }\n    result = vec4(1.0);\n}\n";
 
     private static final String VERTEX = """
         #version 330 core
@@ -67,7 +81,7 @@ public final class IrisOverlay {
         out vec4 color;
         void main() {
             uint c = texelFetch(overlay, ivec2(gl_FragCoord.xy), 0).r;
-            if (c == 0u) {
+            if (c <= 1u) {
                 discard;
             }
             color = vec4(uvec3(c >> 16, c >> 8, c) & 255u, 255.0) / 255.0;
@@ -113,13 +127,34 @@ public final class IrisOverlay {
             GLCapabilities gl = GL.getCapabilities();
             // Minecraft asks for an older OpenGL than the driver has, and some give exactly that: what newer ones
             // brought is then there as extensions, by the same names
-            boolean has = gl.GL_ARB_shader_image_load_store && gl.GL_ARB_shader_image_size && gl.GL_ARB_shading_language_420pack
-                && gl.GL_ARB_texture_storage;
-            return has && GL11C.glGetInteger(GL42C.GL_MAX_IMAGE_UNITS) > UNIT;
+            boolean has = gl.GL_ARB_shader_image_load_store && gl.GL_ARB_shading_language_420pack && gl.GL_ARB_texture_storage;
+            return has && GL11C.glGetInteger(GL42C.GL_MAX_IMAGE_UNITS) > UNIT && compiles();
         } catch (IllegalStateException | LinkageError e) {
             // no OpenGL here: a test, or a renderer of another kind
             return false;
         }
+    }
+
+    /**
+     * Whether the driver compiles what the overlay adds to a program, tried on its own: in the program, a driver that
+     * won't would have Iris turn the shader pack off.
+     */
+    private static boolean compiles() {
+        try {
+            GL20C.glDeleteShader(shader(GL20C.GL_FRAGMENT_SHADER, TRIAL));
+            if (IrisOverlayProgram.present()) {
+                GL20C.glDeleteShader(shader(GL20C.GL_FRAGMENT_SHADER, IrisOverlayProgram.FRAGMENT));
+            }
+            return true;
+        } catch (IllegalStateException e) {
+            IrisWeaving.LOG.info("The graphics driver doesn't compile what draws over the shader pack's picture, so what stitches put on the screen stays in it: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /** The body of the woven programs' function that puts a colour in the texture, or says that it can't. */
+    static String write() {
+        return IrisCompiler.reparses() && IrisCompiler.vulkan() ? SIZED + WRITE : WRITE;
     }
 
     /**
@@ -199,7 +234,7 @@ public final class IrisOverlay {
                 resize(w, h);
             }
             GL30C.glBindFramebuffer(GL30C.GL_FRAMEBUFFER, clearing);
-            GL30C.glClearBufferuiv(GL11C.GL_COLOR, 0, new int[4]);
+            GL30C.glClearBufferuiv(GL11C.GL_COLOR, 0, new int[] {1, 0, 0, 0});
             // the programs' next writes come after the clear
             GL42C.glMemoryBarrier(GL42C.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
             GL42C.glBindImageTexture(UNIT, texture, 0, false, 0, GL42C.GL_READ_WRITE, GL30C.GL_R32UI);
@@ -210,7 +245,7 @@ public final class IrisOverlay {
         } catch (ReflectiveOperationException | RuntimeException e) {
             IrisWeaving.LOG.warn("Couldn't draw over the shader pack's picture, so what stitches put on the screen stays in it: {}", e.toString());
             able = false;
-            // an image that isn't there has no size: the woven programs see that and draw as without the overlay
+            // an image that isn't there gives 0: the woven programs see that and draw as without the overlay
             GL42C.glBindImageTexture(UNIT, 0, 0, false, 0, GL42C.GL_READ_WRITE, GL30C.GL_R32UI);
         }
     }
@@ -252,7 +287,9 @@ public final class IrisOverlay {
         GL20C.glShaderSource(out, source);
         GL20C.glCompileShader(out);
         if (GL20C.glGetShaderi(out, GL20C.GL_COMPILE_STATUS) == GL11C.GL_FALSE) {
-            throw new IllegalStateException(GL20C.glGetShaderInfoLog(out));
+            String log = GL20C.glGetShaderInfoLog(out);
+            GL20C.glDeleteShader(out);
+            throw new IllegalStateException(log);
         }
         return out;
     }

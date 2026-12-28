@@ -32,16 +32,19 @@ public final class IrisOverlayProgram {
         }
         """;
 
-    /** Takes each pixel out of the texture as it draws it, so the next frame starts with an empty one. */
-    private static final String FRAGMENT = """
+    /**
+     * Takes each pixel out of the texture as it draws it, so the next frame starts with an empty one. A new texture
+     * is all 0, which the woven programs take for none: they use it from the second frame.
+     */
+    static final String FRAGMENT = """
         #version 330
         #extension GL_ARB_shader_image_load_store : enable
         #extension GL_ARB_shading_language_420pack : enable
         layout(r32ui) uniform uimage2D stitch_over_picture;
         layout(location = 0) out vec4 color;
         void main() {
-            uint c = imageAtomicExchange(stitch_over_picture, ivec2(gl_FragCoord.xy), 0u);
-            if (c == 0u) {
+            uint c = imageAtomicExchange(stitch_over_picture, ivec2(gl_FragCoord.xy), 1u);
+            if (c <= 1u) {
                 discard;
             }
             color = vec4(float((c >> 16) & 255u), float((c >> 8) & 255u), float(c & 255u), 255.0) / 255.0;

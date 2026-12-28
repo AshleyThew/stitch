@@ -124,4 +124,13 @@ class IrisShapeTest {
         assertEquals(0, count(woven, "in vec4 at_tangent;"));
         assertEquals(1, count(weave("gbuffers_entities", "", "tangent"), "in vec4 at_tangent;"));
     }
+
+    @Test
+    void overlayAsksNothingNewerThanGlsl330() {
+        // imageSize() is GLSL 4.20's: AMD's driver has none in a 3.30 program, whatever extensions it enables
+        for (String source : List.of(IrisOverlay.DECLARATION, IrisOverlay.write(), IrisOverlay.TRIAL, IrisOverlayProgram.FRAGMENT)) {
+            assertFalse(source.contains("imageSize"), source);
+        }
+        assertTrue(IrisOverlay.TRIAL.contains(IrisOverlay.WRITE.strip()));
+    }
 }
