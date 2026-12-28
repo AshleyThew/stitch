@@ -220,10 +220,10 @@ final class CoreTargets {
         if (target.equals("text_world")) {
             if (format < NO_PROGRAM_JSON_FROM) {
                 // listed in the program JSON (see programJson)
-                shape.uniform("game_time", "GameTime", "GameTime", "uniform float GameTime;");
+                shape.uniform("game_time", "GameTime", "GameTime", "uniform float GameTime;").worldTime();
                 shape.uniform("screen_size", "ScreenSize", "ScreenSize", "uniform vec2 ScreenSize;");
             } else if (format >= GLOBALS_FROM) {
-                shape.uniform("game_time", "GameTime", "GameTime", include + " <minecraft:globals.glsl>");
+                shape.uniform("game_time", "GameTime", "GameTime", include + " <minecraft:globals.glsl>").worldTime();
                 shape.uniform("screen_size", "ScreenSize", "ScreenSize", include + " <minecraft:globals.glsl>");
             } else {
                 // no clock here, so a stitch's stands still; the screen's size from the projection
@@ -232,10 +232,10 @@ final class CoreTargets {
             return shape;
         }
         if (format >= GLOBALS_FROM) {
-            shape.uniform("game_time", "GameTime", "GameTime", include + " <minecraft:globals.glsl>");
+            shape.uniform("game_time", "GameTime", "GameTime", include + " <minecraft:globals.glsl>").worldTime();
         } else {
             // to 1.21.1 the program JSON lists it too (see GAME_TIME_UNIFORM)
-            shape.uniform("game_time", "GameTime", "GameTime", "uniform float GameTime;");
+            shape.uniform("game_time", "GameTime", "GameTime", "uniform float GameTime;").worldTime();
         }
         return shape;
     }

@@ -1,12 +1,15 @@
 package io.github.ashleythew.stitch.optifine.mixin;
 
+import io.github.ashleythew.stitch.optifine.OptiFineClock;
 import io.github.ashleythew.stitch.optifine.OptiFinePrograms;
 import io.github.ashleythew.stitch.optifine.OptiFineWeaving;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -17,6 +20,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(targets = "net.optifine.shaders.Shaders", remap = false)
 abstract class ShadersMixin {
+
+    @Shadow
+    public static int activeProgramID;
+
+    @Inject(method = "useProgram", at = @At("RETURN"))
+    private static void stitch$clock(@Coerce Object program, CallbackInfo ci) {
+        OptiFineClock.use(activeProgramID);
+    }
 
     @Inject(method = "createVertShader", at = @At("HEAD"))
     private static void stitch$vertex(@Coerce Object program, String file, CallbackInfoReturnable<Integer> cir) {

@@ -210,7 +210,7 @@ releases between rest on the same code.
 | 🌄 **Under shader packs** | Woven into Iris's and OptiFine's programs as they load, shadow pass included, so shapes cast matching shadows |
 | 🔺 **Shapes, not only colours** | Move or hide vertices: flared skirts, floating plates, wings made from a chestplate's own faces |
 | 🗺️ **On the screen** | `screen_position` puts a vertex on the screen in front of the world, `view_rotation` gives the camera's turn and `final_color` draws a fragment unlit: a map in an item frame can be a minimap in the corner, under shader packs too |
-| ⏱️ **Animation** | `game_time` in both functions, from Minecraft's clock (the shader pack's under OptiFine) |
+| ⏱️ **Animation** | `game_time` in both functions, from Minecraft's clock |
 | 🧩 **Packs side by side** | Each stitch's names are kept private, so stitches from different packs never collide |
 | 🛡️ **Fails safe** | A stitch a program can't take is left out of that program alone, with a log line saying why; the shader pack still loads |
 

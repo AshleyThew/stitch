@@ -3,6 +3,7 @@ package io.github.ashleythew.stitch.forge;
 import io.github.ashleythew.stitch.announce.Announcement;
 import io.github.ashleythew.stitch.core.Stitch;
 import io.github.ashleythew.stitch.minecraft.Readers;
+import io.github.ashleythew.stitch.optifine.OptiFineClock;
 import io.github.ashleythew.stitch.optifine.OptiFineShape;
 import io.github.ashleythew.stitch.optifine.OptiFineWeaving;
 import net.minecraftforge.fml.common.Mod;
@@ -26,6 +27,7 @@ public final class StitchMod {
         OptiFineShape.viewSpace(!official);
         String variant = official ? "official" : listsToMap() ? "srg119" : "srg118";
         OptiFineWeaving.stitches(Readers.of(variant));
+        OptiFineClock.ticks(Readers.clock(variant));
         boolean optifine = present("net.optifine.Config");
         if (optifine) {
             Readers.onReload(variant, OptiFineWeaving::reloaded);

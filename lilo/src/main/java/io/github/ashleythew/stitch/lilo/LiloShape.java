@@ -43,7 +43,7 @@ final class LiloShape {
             .modelSpace();
         // the game's clock and screen, in its Globals block, which every pipeline that draws entities declares
         if (vertex.contains("uniform Globals")) {
-            shape.uniform("game_time", "GameTime", "GameTime", "");
+            shape.uniform("game_time", "GameTime", "GameTime", "").worldTime();
             shape.uniform("screen_size", "ScreenSize", "ScreenSize", "");
         }
         if (hasInput(vertex, "Position") && hasInput(vertex, "UV0")) {

@@ -74,6 +74,7 @@ public final class OptiFineWeaving {
 
     /** OptiFine has started compiling a stage (vertex, fragment, geometry) of the named program. */
     public static void compiling(String program, String stage) {
+        OptiFineClock.compiling();
         COMPILING.set(program == null ? null : new String[]{program, stage});
     }
 

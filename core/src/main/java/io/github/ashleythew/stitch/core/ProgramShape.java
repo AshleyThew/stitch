@@ -107,6 +107,12 @@ public final class ProgramShape {
         return this;
     }
 
+    /** Its game_time is the world's, not only a clock that runs. */
+    public ProgramShape worldTime() {
+        capabilities.add("world_time");
+        return this;
+    }
+
     record Uniform(String expression, String reads, String declaration) {
     }
 
