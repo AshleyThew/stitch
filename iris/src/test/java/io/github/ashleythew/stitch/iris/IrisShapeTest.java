@@ -125,12 +125,33 @@ class IrisShapeTest {
         assertEquals(1, count(weave("gbuffers_entities", "", "tangent"), "in vec4 at_tangent;"));
     }
 
+    /** The number the overlay keeps the largest of, worked out as its GLSL does, for one colour channel. */
+    private static long number(double layer, int primitive, int channel) {
+        return ((long) (Math.min(Math.max(layer, 0), 63) * 128 + 0.5) + 1) << 19 | ((primitive >> 1) & 2047L) << 8 | channel;
+    }
+
+    @Test
+    void overlayKeepsTheLayerThenTheLaterOfADraw() {
+        String write = IrisOverlay.write();
+        assertTrue(write.contains("((uint(clamp(layer, 0.0, 63.0) * 128.0 + 0.5) + 1u) << 19) | (((uint(gl_PrimitiveID) >> 1) & 2047u) << 8)"), write);
+        // a black outline a fraction of a layer over a white map, a dark icon after a bright one, in every channel
+        assertTrue(number(20.04, 0, 0) > number(20.0, 0, 255));
+        assertTrue(number(20.04, 2, 0) > number(20.04, 0, 255));
+        // over an empty number, and in 32 bits
+        assertTrue(number(0, 0, 0) > 1);
+        assertTrue(number(63, 4095, 255) < 1L << 32);
+        // each channel on its own, all decided by the same bits
+        for (String channel : List.of("over | c.r", "over | c.g", "over | c.b")) {
+            assertEquals(1, count(write, channel));
+        }
+    }
+
     @Test
     void overlayAsksNothingNewerThanGlsl330() {
         // imageSize() is GLSL 4.20's: AMD's driver has none in a 3.30 program, whatever extensions it enables
         for (String source : List.of(IrisOverlay.DECLARATION, IrisOverlay.write(), IrisOverlay.TRIAL, IrisOverlayProgram.FRAGMENT)) {
             assertFalse(source.contains("imageSize"), source);
         }
-        assertTrue(IrisOverlay.TRIAL.contains(IrisOverlay.WRITE.strip()));
+        assertTrue(IrisOverlay.TRIAL.contains(IrisOverlay.write().strip()));
     }
 }

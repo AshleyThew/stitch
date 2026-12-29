@@ -17,13 +17,16 @@ import java.lang.reflect.Field;
  * the shader pack finished. Such a thing is drawn in the world, so in the shader pack's own picture every pass after
  * that would run over it: tone mapping changes its colours, and anti-aliasing blurs it with the frames before.
  *
- * <p>So the woven program puts it in a texture instead, one 32 bit number a pixel, the layer over the colour: the
- * largest stays, whatever order the graphics card draws in. When Iris has drawn the last pass into Minecraft's
- * picture, and before any screen, that texture is drawn over it and cleared for the next frame. Nothing here knows
- * one shader pack from another. It needs what OpenGL 4.2 has; without it (macOS), or if anything fails, the
+ * <p>So the woven program puts it in a texture instead, where the largest number stays, whatever order the graphics
+ * card draws in. A pixel has three of 32 bits, one above the other: each has a colour channel in its low 8 bits, and
+ * over it what decides between two things at one place, the same in all three, so they come from the same one: the
+ * layer, in steps of 1/128, and then the place in the draw, as the later one is in front in Minecraft. When Iris has
+ * drawn the last pass into Minecraft's picture, and before any screen, that texture is drawn over it and cleared for
+ * the next frame. Nothing here knows one shader pack from another. It needs what OpenGL 4.2 has; without it (macOS), or if anything fails, the
  * texture is a single pixel, or not in the program at all, and the fragment stays in the shader pack's picture.
+ * What two draws put in one layer has no order between them here; a stitch gives those layers of their own.
  *
- * <p>An empty pixel is 1, not 0, so a program knows from the number it replaces whether there is a texture:
+ * <p>An empty number is 1, not 0, so a program knows from the number it replaces whether there is a texture:
  * OpenGL gives 0 outside one. Asking for its size instead takes GLSL 4.20 on some drivers (AMD's), whatever
  * extensions they have, and shader packs are mostly 3.30.
  *
@@ -46,15 +49,27 @@ public final class IrisOverlay {
         layout(binding = 7, r32ui) uniform uimage2D stitch_over_picture;
         """;
 
-    /** Only solid colours: a see-through one would need the picture under it. */
-    static final String WRITE = """
+    /** The numbers a pixel has in the texture, which is that many times as high as the screen. */
+    static final int PARTS = 3;
+
+    /**
+     * Only solid colours: a see-through one would need the picture under it. Layers from 50 up are behind the
+     * nearest a graphics card draws, so 13 bits hold them, about as finely as a depth buffer;
+     * $DRAWN is the quad's place in its draw.
+     */
+    private static final String WRITE = """
         if (color.a < 0.999) {
                 return false;
             }
             uvec3 c = uvec3(round(clamp(color.rgb, 0.0, 1.0) * 255.0));
-            uint over = uint(clamp(layer, 0.0, 254.0)) + 1u;
-            return imageAtomicMax(stitch_over_picture, ivec2(gl_FragCoord.xy), (over << 24) | (c.r << 16) | (c.g << 8) | c.b) != 0u;
+            uint over = ((uint(clamp(layer, 0.0, 63.0) * 128.0 + 0.5) + 1u) << 19) | ((($DRAWN) & 2047u) << 8);
+            ivec2 at = ivec2(int(gl_FragCoord.x), int(gl_FragCoord.y) * 3);
+            imageAtomicMax(stitch_over_picture, at, over | c.r);
+            imageAtomicMax(stitch_over_picture, at + ivec2(0, 1), over | c.g);
+            return imageAtomicMax(stitch_over_picture, at + ivec2(0, 2), over | c.b) != 0u;
         """;
+
+    private static final String DRAWN = "uint(gl_PrimitiveID) >> 1";
 
     /** Vulkan promises no number outside a texture; its GLSL is always new enough to ask for the size. */
     private static final String SIZED = """
@@ -65,7 +80,7 @@ public final class IrisOverlay {
 
     /** What the woven programs do with the texture, in the oldest GLSL Iris hands over. */
     static final String TRIAL = "#version 330 core\n" + DECLARATION
-        + "out vec4 result;\nbool take(vec4 color, float layer) {\n    " + WRITE.strip()
+        + "out vec4 result;\nbool take(vec4 color, float layer) {\n    " + WRITE.replace("$DRAWN", DRAWN).strip()
         + "\n}\nvoid main() {\n    if (take(vec4(1.0), 0.0)) {\n        discard;\n    }\n    result = vec4(1.0);\n}\n";
 
     private static final String VERTEX = """
@@ -80,11 +95,14 @@ public final class IrisOverlay {
         uniform usampler2D overlay;
         out vec4 color;
         void main() {
-            uint c = texelFetch(overlay, ivec2(gl_FragCoord.xy), 0).r;
-            if (c <= 1u) {
+            ivec2 at = ivec2(int(gl_FragCoord.x), int(gl_FragCoord.y) * 3);
+            uint r = texelFetch(overlay, at, 0).r;
+            if (r <= 1u) {
                 discard;
             }
-            color = vec4(uvec3(c >> 16, c >> 8, c) & 255u, 255.0) / 255.0;
+            uint g = texelFetch(overlay, at + ivec2(0, 1), 0).r;
+            uint b = texelFetch(overlay, at + ivec2(0, 2), 0).r;
+            color = vec4(uvec3(r, g, b) & 255u, 255.0) / 255.0;
         }
         """;
 
@@ -154,7 +172,11 @@ public final class IrisOverlay {
 
     /** The body of the woven programs' function that puts a colour in the texture, or says that it can't. */
     static String write() {
-        return IrisCompiler.reparses() && IrisCompiler.vulkan() ? SIZED + WRITE : WRITE;
+        if (IrisCompiler.reparses() && IrisCompiler.vulkan()) {
+            // Vulkan numbers primitives for the fragments only where it has geometry shaders (not on macOS)
+            return SIZED + WRITE.replace("$DRAWN", IrisOverlayProgram.numbersPrimitives() ? DRAWN : "0u");
+        }
+        return WRITE.replace("$DRAWN", DRAWN);
     }
 
     /**
@@ -259,7 +281,7 @@ public final class IrisOverlay {
         GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, texture);
         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_NEAREST);
-        GL42C.glTexStorage2D(GL11C.GL_TEXTURE_2D, 1, GL30C.GL_R32UI, w, h);
+        GL42C.glTexStorage2D(GL11C.GL_TEXTURE_2D, 1, GL30C.GL_R32UI, w, h * PARTS);
         GL30C.glBindFramebuffer(GL30C.GL_FRAMEBUFFER, clearing);
         GL30C.glFramebufferTexture2D(GL30C.GL_FRAMEBUFFER, GL30C.GL_COLOR_ATTACHMENT0, GL11C.GL_TEXTURE_2D, texture, 0);
         width = w;

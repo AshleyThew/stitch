@@ -43,11 +43,14 @@ public final class IrisOverlayProgram {
         layout(r32ui) uniform uimage2D stitch_over_picture;
         layout(location = 0) out vec4 color;
         void main() {
-            uint c = imageAtomicExchange(stitch_over_picture, ivec2(gl_FragCoord.xy), 1u);
-            if (c <= 1u) {
+            ivec2 at = ivec2(int(gl_FragCoord.x), int(gl_FragCoord.y) * 3);
+            uint r = imageAtomicExchange(stitch_over_picture, at, 1u);
+            uint g = imageAtomicExchange(stitch_over_picture, at + ivec2(0, 1), 1u);
+            uint b = imageAtomicExchange(stitch_over_picture, at + ivec2(0, 2), 1u);
+            if (r <= 1u) {
                 discard;
             }
-            color = vec4(float((c >> 16) & 255u), float((c >> 8) & 255u), float(c & 255u), 255.0) / 255.0;
+            color = vec4(float(r & 255u), float(g & 255u), float(b & 255u), 255.0) / 255.0;
         }
         """;
 
@@ -67,6 +70,17 @@ public final class IrisOverlayProgram {
     /** Whether this Iris keeps a list of what each program samples and writes to, as from 1.12. */
     static boolean present() {
         return IrisOverlay.find(SAMPLERS) != null;
+    }
+
+    /** Whether Vulkan was asked for geometry shaders, which gl_PrimitiveID in a fragment shader comes with. */
+    static boolean numbersPrimitives() {
+        try {
+            Class<?> features = type("vulkan.VulkanShaderFeatures");
+            Field geometry = features.getField("GEOMETRY");
+            return (Boolean) features.getMethod("isSupported", geometry.getType()).invoke(null, geometry.get(null));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return false;
+        }
     }
 
     static boolean hooked() {
@@ -179,7 +193,7 @@ public final class IrisOverlayProgram {
         return target.getClass().getMethod("getColorTextureView").invoke(target);
     }
 
-    /** A new, empty image. Iris removes the one before it once no frame uses it. */
+    /** A new, empty image for a screen of this size, or of a single pixel. Iris removes the one before it once no frame uses it. */
     private static void resize(int w, int h) throws ReflectiveOperationException {
         Object backend = type("Iris").getMethod("getRenderBackend").invoke(null);
         Class<?> textures = type("gl.texture.TextureType");
@@ -188,7 +202,7 @@ public final class IrisOverlayProgram {
         Object made = type("backend.RenderBackend")
             .getMethod("createImage", String.class, textures, formats, int.class, int.class, int.class, boolean.class)
             .invoke(backend, IrisOverlay.NAME, textures.getField("TEXTURE_2D").get(null),
-                format.getClass().getMethod("toGpuFormat").invoke(format), w, h, 1, true);
+                format.getClass().getMethod("toGpuFormat").invoke(format), w, w == 1 ? h : h * IrisOverlay.PARTS, 1, true);
         Object before = image;
         image = made;
         width = w;
